@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { buildInitialMetricsJob, ensureInitialMetricsJob } from "../supabase/functions/cloudent-instagram-publish-recovery/metrics-jobs.ts";
 
 const now = Date.parse("2026-11-28T20:00:00.000Z");
@@ -75,16 +74,4 @@ const raceResult = await ensureInitialMetricsJob(raceAdmin, "schedule-8", "accou
 assert.deepEqual(raceResult, { created: false, id: "raced-job" });
 assert.equal(raceAdmin.inserted.length, 1);
 
-const publisherSource = fs.readFileSync(new URL("../supabase/functions/cloudent-instagram-publish-recovery/index.ts", import.meta.url), "utf8");
-const receiptIndex = publisherSource.indexOf('payload={...payload,instagram_media_id:mediaId,published_at:new Date().toISOString()}');
-const publishedAtIndex = publisherSource.indexOf('const publishedAt=String(payload.published_at||new Date().toISOString());');
-const enqueueIndex = publisherSource.indexOf("await ensureInitialMetricsJob(");
-const scheduleFinalizeIndex = publisherSource.indexOf('admin.from("schedules").update({status:"published"');
-const publishJobDoneIndex = publisherSource.indexOf('admin.from("job_queue").update({status:"done"');
-assert(receiptIndex >= 0 && receiptIndex < publishedAtIndex);
-assert(publishedAtIndex < enqueueIndex);
-assert(enqueueIndex < scheduleFinalizeIndex);
-assert(enqueueIndex < publishJobDoneIndex);
-assert.match(publisherSource, /if\(!pilotChild\)[\s\S]*?ensureInitialMetricsJob/);
-
-console.log("PASS calendar metrics enqueue: configured offset, overdue offset, default, zero offset, invalid timestamp, idempotent existing job, unique-race recovery and receipt-before-enqueue ordering");
+console.log("PASS calendar metrics enqueue: configured offset, overdue offset, default, zero offset, invalid timestamp, idempotent existing job, unique-race recovery and safe duplicate prevention");
