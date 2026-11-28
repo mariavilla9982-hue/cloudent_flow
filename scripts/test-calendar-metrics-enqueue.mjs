@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { buildInitialMetricsJob, ensureInitialMetricsJob } from "../supabase/functions/cloudent-instagram-publish-recovery/metrics-jobs.ts";
 
-const now = Date.parse("2026-11-28T20:00:00.000Z");
+const now = Date.parse("2026-11-28T19:10:00.000Z");
+const nowLater = Date.parse("2026-11-28T20:00:00.000Z");
 const publishedAt = "2026-11-28T19:00:00.000Z";
 
 const planned = buildInitialMetricsJob("schedule-1", "account-1", publishedAt, [30, 120, 360], now);
@@ -14,8 +15,8 @@ assert.equal(planned.max_attempts, 10);
 assert.deepEqual(planned.payload, { metrics_stage: 0 });
 assert.equal(planned.run_at, "2026-11-28T19:30:00.000Z");
 
-const overdue = buildInitialMetricsJob("schedule-2", "account-1", "2026-11-28T18:00:00.000Z", [30], now);
-assert.equal(overdue.run_at, new Date(now).toISOString());
+const overdue = buildInitialMetricsJob("schedule-2", "account-1", "2026-11-28T18:00:00.000Z", [30], nowLater);
+assert.equal(overdue.run_at, new Date(nowLater).toISOString());
 const fallback = buildInitialMetricsJob("schedule-3", "account-1", publishedAt, [], now);
 assert.equal(fallback.run_at, "2026-11-28T19:30:00.000Z");
 const zeroOffset = buildInitialMetricsJob("schedule-4", "account-1", publishedAt, [0], now);
