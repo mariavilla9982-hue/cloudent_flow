@@ -1,4 +1,5 @@
 import {calendarFailurePlan,calendarRetryGate} from '../cloudent-posting-scheduler-recovery/calendar-retry.ts';
+import {ensureInitialMetricsJob} from "./metrics-jobs.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { AwsClient } from "npm:aws4fetch@1.0.20";
@@ -187,6 +188,11 @@ Deno.serve(async(req:Request)=>{
     }
 
     const publishedAt=String(payload.published_at||new Date().toISOString());
+    if(!pilotChild){
+      const {data:automationSetting,error:automationSettingError}=await admin.from("app_settings").select("value").eq("key","automation").maybeSingle();
+      if(automationSettingError)throw automationSettingError;
+      await ensureInitialMetricsJob(admin,scheduleId,pa.id,publishedAt,automationSetting?.value?.metricsOffsetsMinutes);
+    }
     let firstCommentId=String(payload.first_comment_id||"")||null;
     let firstCommentError:string|null=null;
     const skipFirstComment=captionsPaused||!await firstCommentsEnabled(admin);
