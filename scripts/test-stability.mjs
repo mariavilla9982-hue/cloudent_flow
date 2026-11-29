@@ -18,6 +18,7 @@ const tests=[
   "scripts/test-calendar-policy.cjs",
   "scripts/test-calendar-trial-ui.cjs",
   "scripts/test-calendar-trial.cjs",
+  "scripts/test-calendar-metrics-enqueue.mjs",
   "scripts/test-dashboard-overview.cjs",
   "scripts/test-focused-refresh.mjs",
   "scripts/test-genjutsu-capture.mjs",
