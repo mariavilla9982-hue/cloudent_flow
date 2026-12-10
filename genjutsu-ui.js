@@ -419,7 +419,7 @@
     if(!job||pendingActions.has(id))return;
     const host=document.getElementById('modalHost');if(!host)return;
     closeModal();
-    host.innerHTML='<div class="modal gen-delete-confirm" data-gen-modal role="dialog" aria-modal="true" aria-label="Excluir produção"><div class="modal-box"><div class="modal-head"><b>Excluir produção?</b></div><div class="gen-delete-copy"><p>A produção será removida desta lista. Os arquivos e os agendamentos existentes serão preservados.</p><p>Se houver geração em andamento, a exclusão aguardará o encerramento confirmado no RunningHub.</p></div><div class="toolbar"><button type="button" class="btn" data-gen-close>Voltar</button><button type="button" class="btn danger" data-confirm-delete>Excluir produção</button></div></div></div>';
+    host.innerHTML='<div class="modal gen-delete-confirm" data-gen-modal role="dialog" aria-modal="true" aria-label="Excluir produção"><div class="modal-box"><div class="modal-head"><b>Excluir produção?</b></div><div class="gen-delete-copy"><p>A produção será removida desta lista. Os arquivos e os agendamentos existentes serão preservados.</p><p>A produção sai desta lista imediatamente. Arquivos e agendamentos existentes serão preservados; tarefas em andamento continuam sendo reconciliadas em segundo plano.</p></div><div class="toolbar"><button type="button" class="btn" data-gen-close>Voltar</button><button type="button" class="btn danger" data-confirm-delete>Excluir produção</button></div></div></div>';
     const modal=host.querySelector('[data-gen-modal]');
     modal.onclick=event=>{
       if(event.target===modal||event.target.closest('[data-gen-close]')){closeModal();return;}
