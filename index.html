@@ -4776,6 +4776,9 @@ async function initCloud(verifiedLogin=null){
   }
   const initialRoute=({"/x-studio":"xStudio","/calendar":"calendar","/production":"production","/face-swap":"faceSwap","/settings":"settings","/dashboard":"dashboard","/metrics":"metrics"})[location.pathname];
   if(initialRoute&&canAccessPage(initialRoute))currentPage=initialRoute;
+  // Reveal the selected workspace page as soon as identity is verified.
+  // Backend health is checked below, but an unavailable worker must never leave a blank shell.
+  showPage(currentPage);
   await withTimeout(testBackend(),12000,"conexão com servidor").catch(()=>{backendOnline=false});
   if(!backendOnline)return;
 
