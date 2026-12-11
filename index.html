@@ -12478,6 +12478,57 @@ function systemHealthMarkup(){
 }
 
 
+async function importSavedCredentialsToNeon(button){
+  if(!window.CloudentConfig?.readOnlyPreview){toast("Esta transferência só pode ser executada no Preview Neon.","warn");return;}
+  if(!cloudSession?.access_token||!SUPABASE_URL||!SUPABASE_KEY){toast("Entre novamente no CloudentFlow antes de transferir.","err");return;}
+  const status=document.getElementById("neonCredentialBridgeStatus");
+  const previous=button?.textContent||"";
+  if(button){button.disabled=true;button.textContent="Validando e transferindo…";}
+  if(status)status.textContent="O Supabase está validando as credenciais e enviando os dados diretamente ao Neon. Nenhum segredo passa pela interface.";
+  try{
+    const response=await fetch(SUPABASE_URL+"/functions/v1/cloudent-neon-credential-bridge",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "apikey":SUPABASE_KEY,
+        "Authorization":"Bearer "+cloudSession.access_token
+      },
+      body:JSON.stringify({target:"neon-staging"}),
+      cache:"no-store"
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||data?.ok!==true)throw new Error(data?.error||"credential_migration_failed");
+    await Promise.allSettled([
+      loadIntegrationKeyVault(),
+      loadProductionData(),
+      loadPlatformAccounts()
+    ]);
+    if(status)status.textContent="Credenciais Meta de Jujuh e JapinhahBR e API RunningHub foram validadas e copiadas para o cofre criptografado do Neon Preview. Nenhum workflow foi executado.";
+    if(button)button.textContent="Credenciais transferidas";
+    toast("Credenciais validadas e transferidas para o Neon Preview.","ok");
+    settings();
+  }catch(error){
+    const code=String(error?.message||"credential_migration_failed");
+    const messages={
+      owner_session_invalid:"Sua sessão de administrador expirou. Entre novamente no CloudentFlow.",
+      forbidden:"A transferência é restrita à conta administradora.",
+      runninghub_credentials_unavailable:"A chave principal do RunningHub não foi encontrada no Supabase.",
+      instagram_credentials_unavailable:"Os tokens Meta das duas contas não estão disponíveis.",
+      runninghub_credential_rejected:"A chave RunningHub salva no Supabase foi rejeitada pelo serviço.",
+      instagram_meta_credential_rejected:"Um dos tokens Meta salvos no Supabase foi rejeitado pela Meta.",
+      credential_payload_incomplete:"A origem não retornou todas as credenciais necessárias.",
+      integration_vault_key_missing:"A chave de criptografia do cofre Neon não está configurada no Preview."
+    };
+    const message=messages[code]||"A transferência não foi concluída ("+code+"). Nenhuma chave foi exibida no navegador.";
+    if(status)status.textContent=message;
+    if(button){button.disabled=false;button.textContent=previous||"Tentar novamente";}
+    toast(message,"err");
+    return;
+  }finally{
+    if(button&&button.textContent==="Validando e transferindo…"){button.disabled=false;button.textContent=previous;}
+  }
+}
+
 async function integrationVaultRequest(method="GET",payload=null){
   if(!cloudSession?.access_token)throw new Error("Faça login novamente no CloudentFlow.");
   const response=await fetch("/api/auth-recovery?action=key-vault",{
@@ -12520,6 +12571,14 @@ function integrationVaultCard(provider,title,description,fields){
 }
 function integrationKeyVaultMarkup(){
   const error=integrationVaultState?.error;
+  const migration=window.CloudentConfig?.readOnlyPreview
+    ? '<div class="card ui3-panel" id="neonCredentialBridgeCard">'+
+      '<div class="ui3-panel-head"><div><span>MIGRAÇÃO SEGURA · PREVIEW</span><h3>Trazer conexões já existentes</h3></div><span class="status-pill warn">Ação única</span></div>'+
+      '<p>Busca no Supabase as credenciais já autorizadas de Jujuh, JapinhahBR e RunningHub, valida nos respectivos serviços e grava no cofre criptografado do Neon Preview. Os segredos não são mostrados nem passam pelo navegador.</p>'+
+      '<p class="muted">Esta ação não altera os workflows, não dispara Face Swap ou GENJUTSU e não publica conteúdo. A execução dos workers será migrada separadamente.</p>'+
+      '<button class="btn primary" id="neonCredentialBridgeButton" onclick="importSavedCredentialsToNeon(this)">Migrar conexões existentes para o Neon</button>'+
+      '<p class="note" id="neonCredentialBridgeStatus" aria-live="polite"></p></div>'
+    : "";
   const cards=[
     integrationVaultCard("runninghub","RunningHub","Reserva da API Key usada pela Produção IA. O workflow e seus nodes não são alterados.",[
       {key:"apiKey",label:"API Key reserva",placeholder:"Cole a API Key reserva do RunningHub"}
@@ -12545,7 +12604,7 @@ function integrationKeyVaultMarkup(){
       {key:"apiKey",label:"Access Token reserva",placeholder:"Cole o token de acesso do Buffer"}
     ])
   ];
-  return '<div class="vault-intro card ui3-panel"><div class="ui3-panel-head"><div><span>SEGREDOS · NEON STAGING</span><h3>Cofre de chaves reserva</h3></div><span class="status-pill ok">Criptografia AES-256-GCM</span></div>'+
+  return migration+'<div class="vault-intro card ui3-panel"><div class="ui3-panel-head"><div><span>SEGREDOS · NEON STAGING</span><h3>Cofre de chaves reserva</h3></div><span class="status-pill ok">Criptografia AES-256-GCM</span></div>'+
     '<p>Cadastre as credenciais reserva separadas por serviço. Os valores são criptografados no servidor antes de serem gravados no Neon; o navegador nunca recebe o segredo de volta.</p>'+
     '<p class="muted"><b>Estado real:</b> o cofre guarda e testa algumas credenciais. Os workers ainda usam as credenciais principais já configuradas no backend antigo; o failover automático para estas reservas será ligado numa etapa própria e validada. Salvar aqui não inicia geração, publicação ou consumo de créditos.</p>'+
     '<p class="note">Não coloque aqui NEON_DATABASE_URL, SUPABASE_SERVICE_ROLE_KEY, worker secrets ou outras variáveis raiz do servidor. Elas ficam protegidas nas variáveis de ambiente do Vercel.</p>'+
