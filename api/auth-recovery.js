@@ -147,6 +147,28 @@ async function neonRead(req,res,config){
       );
       return send(res,200,{ok:true,service:"CloudentFlow Backend",stage:5,schedules:Number(rows[0]?.schedules||0),user:access.user_id,backend:"neon"});
     }
+    if(resource==="image-pipeline-characters"){
+      const characters=[
+        {id:"jujuh",name:"Jujuh"},
+        {id:"sahry_japah",name:"Sahry japah"},
+        {id:"sahry_gravida",name:"Sahry grávida"}
+      ];
+      return send(res,200,{characters});
+    }
+    if(resource==="image-pipeline-genjutsu-models"){
+      const models=[
+        {key:"jujuh",name:"Jujuh",tag:"JUJUH"},
+        {key:"sahry_japah",name:"Sahry Japah",tag:"SAHRY JAPAH"}
+      ];
+      const rows=await queryRows(sql,
+        "SELECT model_key,photo_id::text FROM public.genjutsu_v3_models WHERE user_id=$1::uuid",
+        [access.user_id]
+      );
+      return send(res,200,{models:models.map(model=>{
+        const row=rows.find(item=>item.model_key===model.key);
+        return {...model,photo_id:row?.photo_id||null,photo_url:null};
+      })});
+    }
     if(resource==="dashboard-metrics"){
       const requestedDays=Number(url.searchParams.get("days")||1);
       const days=[1,7,30,90].includes(requestedDays)?requestedDays:1;
