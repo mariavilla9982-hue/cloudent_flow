@@ -510,7 +510,7 @@ function vaultPublicState(rows){
   }
   return state;
 }
-async function testVaultCredential(provider,values){
+async function testVaultCredential(provider,values,slot=null){
   const timeout=ms=>AbortSignal.timeout(ms);
   if(provider==="runninghub"){
     const key=String(values.apiKey||"");
@@ -526,13 +526,22 @@ async function testVaultCredential(provider,values){
   if(provider==="instagram_meta"){
     const token=String(values.pageAccessToken||"");
     if(token.length<20)throw new Error("instagram_meta_token_missing");
-    const response=await fetch("https://graph.facebook.com/v24.0/me?fields=id",{
+    const expectedInstagramBySlot={
+      primary:"17841447116455294",
+      reserve:"17841455919963997"
+    };
+    const expectedInstagramId=expectedInstagramBySlot[slot]||null;
+    const fields=expectedInstagramId?"id,name,instagram_business_account{id,username}":"id";
+    const response=await fetch("https://graph.facebook.com/v24.0/me?fields="+encodeURIComponent(fields),{
       method:"GET",headers:{Authorization:"Bearer "+token},
       signal:timeout(12000),redirect:"error"
     });
     const data=await response.json().catch(()=>({}));
     if(!response.ok||!data?.id)throw new Error("instagram_meta_credential_rejected");
-    return {ok:true,message:"Token Meta validado. Nenhuma publicação foi iniciada."};
+    if(expectedInstagramId&&!data?.instagram_business_account?.id)throw new Error("instagram_meta_professional_account_missing");
+    if(expectedInstagramId&&String(data.instagram_business_account.id)!==expectedInstagramId)throw new Error("instagram_meta_account_mismatch");
+    const username=data?.instagram_business_account?.username;
+    return {ok:true,message:"Token Meta validado para "+(username?"@"+username:"a conta Instagram esperada")+". Nenhuma publicação foi iniciada."};
   }
   if(provider==="backblaze"){
     const id=String(values.accessKeyId||""),secret=String(values.secretAccessKey||"");
@@ -673,13 +682,13 @@ async function integrationKeyVault(req,res,config){
       for(const field of KEY_VAULT_PROVIDERS[provider]){
         if(encryptedFields[field])decrypted[field]=decryptVaultField(provider,slot,field,encryptedFields[field]);
       }
-      const result=await testVaultCredential(provider,decrypted);
+      const result=await testVaultCredential(provider,decrypted,slot);
       return send(res,200,{ok:true,provider,slot,...result});
     }
     return send(res,400,{ok:false,error:"invalid_vault_operation"});
   }catch(error){
     const message=String(error?.message||error);
-    const safe=/runninghub_credential_rejected|backblaze_credential_rejected|gemini_credential_rejected|_missing|incomplete|invalid/.test(message)
+    const safe=/runninghub_credential_rejected|instagram_meta_credential_rejected|instagram_meta_account_mismatch|instagram_meta_professional_account_missing|backblaze_credential_rejected|gemini_credential_rejected|_missing|incomplete|invalid/.test(message)
       ?message:"integration_vault_operation_failed";
     console.error("integration-key-vault",safe);
     return send(res,503,{ok:false,error:safe});
