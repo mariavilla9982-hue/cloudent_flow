@@ -25,7 +25,7 @@ export default async function handler(req, res) {
         current_setting('server_version_num')::int as server_version_num,
         (select count(*)::int from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE') as public_tables,
         (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity) as rls_tables,
-        (select count(*)::int from public.platform_accounts where coalesce(is_enabled, false) = true) as enabled_platform_accounts,
+        (select count(*)::int from public.platform_accounts where coalesce(enabled, false) = true) as enabled_platform_accounts,
         (select count(*)::int from public.integrations where coalesce(is_enabled, false) = true) as enabled_integrations
     `;
     const state = rows[0] || {};
