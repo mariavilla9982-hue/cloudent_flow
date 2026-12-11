@@ -5,6 +5,7 @@
     "node": "24.x"
   },
   "dependencies": {
-    "@vercel/sandbox": "3.7.0"
+    "@vercel/sandbox": "3.7.0",
+    "@neondatabase/serverless": "^1.0.2"
   }
 }
