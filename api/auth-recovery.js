@@ -592,7 +592,8 @@ export default async function handler(req,res){
     let config;
     try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}
     return neonWrite(req,res,config);
-  }\n  if(!["health","login","logout","session","recover","password"].includes(action))return send(res,404,{ok:false,error:"not_found"});
+  }
+  if(!["health","login","logout","session","recover","password"].includes(action))return send(res,404,{ok:false,error:"not_found"});
   if(action==="health"&&req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
   if(action!=="health"&&req.method!=="POST")return send(res,405,{ok:false,error:"method_not_allowed"});
   if(req.method==="POST"&&req.headers.origin&&!sameAppOrigin(req))return send(res,403,{ok:false,error:"forbidden_origin"});
