@@ -400,7 +400,7 @@ async function neonWrite(req,res,config){
 
 
 async function neonPipelineWrite(req,res,config){
-  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+  const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"").trim();
   const proof=await verifyAuthSession(config,token);
   if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
   if(proof.access.role!=="admin"||proof.access.user_id!==OWNER_ID)return send(res,403,{ok:false,error:"forbidden"});
