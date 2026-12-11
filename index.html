@@ -4849,7 +4849,7 @@ async function cloudNeonPipelineWriteFallback(path,options){
   let url;try{url=new URL(String(path||""),location.origin)}catch{return {handled:false}}
   const action=url.searchParams.get("action");
   const method=String(options.method||"GET").toUpperCase();
-  if(!((action==="image-pipeline-priority"&&method==="PATCH")||(action==="image-pipeline-job"&&method==="DELETE")))return {handled:false};
+  if(!((action==="image-pipeline-priority"&&method==="PATCH")||(action==="image-pipeline-job"&&method==="DELETE")||(action==="production-schedule"&&method==="POST")))return {handled:false};
   const endpoint="/api/auth-recovery?action=neon-pipeline-write&pipeline_action="+encodeURIComponent(action);
   const response=await fetch(endpoint,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+cloudSession.access_token},body:options.body||"{}",cache:"no-store"});
   let data=null;try{data=await response.json()}catch{}
