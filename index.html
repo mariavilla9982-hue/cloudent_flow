@@ -4837,12 +4837,11 @@ async function cloudNeonReadFallback(path,retry=true){
   if(!fallback.ok)throw new Error(responseErrorMessage(fallbackData,fallback.status));
   return {handled:true,data:fallbackData};
 }
-async function cloudFetch(path="",options={},retry=true){
+async function cloudNeonWriteFallback(path,options){\n  let url;try{url=new URL(String(path||""),location.origin)}catch{return {handled:false}}\n  if(url.searchParams.get("action")!=="schedule"||!["PATCH","DELETE"].includes(String(options.method||"GET").toUpperCase()))return {handled:false};\n  const response=await fetch("/api/auth-recovery?action=neon-write",{method:String(options.method||"PATCH").toUpperCase(),headers:{"Content-Type":"application/json",Authorization:"Bearer "+cloudSession.access_token},body:options.body||"{}",cache:"no-store"});\n  let data=null;try{data=await response.json()}catch{}\n  if(!response.ok)throw new Error(responseErrorMessage(data,response.status));\n  return {handled:true,data};\n}\nasync function cloudFetch(path="",options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
   const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
   const method=String(options.method||"GET").toUpperCase();
-  if(window.CloudentConfig?.readOnlyPreview&&method!=="GET")throw new Error("A prévia Neon está em modo somente leitura. As gravações ainda não foram migradas.");
-  if(window.CloudentConfig?.readOnlyPreview&&method==="GET"){
+  if(window.CloudentConfig?.readOnlyPreview&&method!=="GET"){\n    const writeFallback=await cloudNeonWriteFallback(path,options);\n    if(writeFallback.handled)return writeFallback.data;\n    throw new Error("Esta operação ainda não foi migrada para o Neon; nenhuma alteração foi feita.");\n  }\n  if(window.CloudentConfig?.readOnlyPreview&&method==="GET"){
     // Account connection state and provider credentials remain authoritative in production
     // Supabase until the Neon write/OAuth migration is validated. Only expose the two
     // approved Instagram accounts in the Preview; retain all non-Instagram accounts.
@@ -4879,7 +4878,7 @@ async function cloudFetch(path="",options={},retry=true){
     throw networkError;
   }
   if(res.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
-  if((res.status===402||res.status===404)&&method==="GET"){
+  if((res.status===402||res.status===404)&&method!=="GET"){\n    const writeFallback=await cloudNeonWriteFallback(path,options);\n    if(writeFallback.handled)return writeFallback.data;\n  }\n  if((res.status===402||res.status===404)&&method==="GET"){
     const fallback=await cloudNeonReadFallback(path,retry);
     if(fallback.retry)return cloudFetch(path,options,false);
     if(fallback.handled)return fallback.data;
