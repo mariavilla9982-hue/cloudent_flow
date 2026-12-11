@@ -365,6 +365,40 @@ async function neonRead(req,res,config){
 }
 
 
+async function neonWrite(req,res,config){
+  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+  const proof=await verifyAuthSession(config,token);
+  if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
+  if(proof.access.role!=="admin")return send(res,403,{ok:false,error:"forbidden"});
+  if(!sameAppOrigin(req))return send(res,403,{ok:false,error:"forbidden_origin"});
+  if(!["PATCH","DELETE"].includes(req.method))return send(res,405,{ok:false,error:"method_not_allowed"});
+  let body={};try{body=jsonBody(req)}catch{return send(res,413,{ok:false,error:"invalid_request"});}
+  const id=String(body.id||"");
+  if(!/^[0-9a-f-]{36}$/i.test(id))return send(res,400,{ok:false,error:"invalid_schedule_id"});
+  try{
+    const sql=neonClient();
+    if(req.method==="DELETE"){
+      const rows=await queryRows(sql,"UPDATE public.schedules s SET status='cancelled',updated_at=now() FROM public.platform_accounts a WHERE s.id=$1::uuid AND s.platform_account_id=a.id AND a.workspace_id=$2::uuid AND s.status<>'cancelled' RETURNING s.id::text,s.status",[id,proof.access.workspace_id]);
+      if(!rows.length)return send(res,404,{ok:false,error:"schedule_not_found"});
+      return send(res,200,{ok:true,schedule:rows[0]});
+    }
+    const sets=[],values=[id,proof.access.workspace_id];
+    const add=(column,value,cast="")=>{values.push(value);sets.push(column+"=$"+values.length+cast)};
+    if(Object.prototype.hasOwnProperty.call(body,"scheduled_at")){const date=new Date(body.scheduled_at);if(!Number.isFinite(date.getTime()))return send(res,400,{ok:false,error:"invalid_scheduled_at"});add("scheduled_at",date.toISOString(),"::timestamptz");}
+    if(Object.prototype.hasOwnProperty.call(body,"status")){const value=String(body.status||"");if(!["scheduled","queued","processing","published","failed","cancelled"].includes(value))return send(res,400,{ok:false,error:"invalid_schedule_status"});add("status",value);}
+    if(Object.prototype.hasOwnProperty.call(body,"smart_mode")){const value=String(body.smart_mode||"");if(!["manual","auto","bulk_1m"].includes(value))return send(res,400,{ok:false,error:"invalid_smart_mode"});add("smart_mode",value);}
+    if(Object.prototype.hasOwnProperty.call(body,"smart_strategy")){const value=String(body.smart_strategy||"");if(!["manual","tested","test","strong","stable"].includes(value))return send(res,400,{ok:false,error:"invalid_smart_strategy"});add("smart_strategy",value);}
+    if(Object.prototype.hasOwnProperty.call(body,"smart_strategy_locked")){if(typeof body.smart_strategy_locked!=="boolean")return send(res,400,{ok:false,error:"invalid_smart_strategy_locked"});add("smart_strategy_locked",body.smart_strategy_locked,"::boolean");}
+    for(const field of ["instagram_calendar_caption","instagram_scale_caption"]){if(Object.prototype.hasOwnProperty.call(body,field)){if(body[field]!==null&&typeof body[field]!=="string")return send(res,400,{ok:false,error:"invalid_caption"});if(typeof body[field]==="string"&&body[field].length>2200)return send(res,400,{ok:false,error:"caption_too_long"});add(field,body[field]);}}
+    if(!sets.length)return send(res,400,{ok:false,error:"no_supported_schedule_fields"});
+    sets.push("updated_at=now()");
+    const rows=await queryRows(sql,"UPDATE public.schedules s SET "+sets.join(", ")+" FROM public.platform_accounts a WHERE s.id=$1::uuid AND s.platform_account_id=a.id AND a.workspace_id=$2::uuid RETURNING s.id::text,s.scheduled_at,s.status,s.smart_mode,s.smart_strategy,s.smart_strategy_locked,s.platform_account_id::text,s.instagram_calendar_caption,s.instagram_scale_caption,s.updated_at",values);
+    if(!rows.length)return send(res,404,{ok:false,error:"schedule_not_found"});
+    return send(res,200,{ok:true,schedule:rows[0]});
+  }catch(error){console.error("neon-write-schedule",String(error?.message||error).slice(0,220));return send(res,503,{ok:false,error:"neon_write_unavailable"});}
+}
+
+
 const KEY_VAULT_PROVIDERS={
   runninghub:["apiKey"],
   backblaze:["accountId","accessKeyId","secretAccessKey","bucket","endpoint"],
@@ -554,7 +588,7 @@ export default async function handler(req,res){
     try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}
     return neonRead(req,res,config);
   }
-  if(!["health","login","logout","session","recover","password"].includes(action))return send(res,404,{ok:false,error:"not_found"});
+  if(action==="neon-write"){\n    let config;\n    try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}\n    return neonWrite(req,res,config);\n  }\n  if(!["health","login","logout","session","recover","password"].includes(action))return send(res,404,{ok:false,error:"not_found"});
   if(action==="health"&&req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
   if(action!=="health"&&req.method!=="POST")return send(res,405,{ok:false,error:"method_not_allowed"});
   if(req.method==="POST"&&req.headers.origin&&!sameAppOrigin(req))return send(res,403,{ok:false,error:"forbidden_origin"});
