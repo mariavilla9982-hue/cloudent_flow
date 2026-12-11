@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { supabaseConfig } from "../lib/supabase-config.js";
 import { OWNER_ID, verifyOwnerAccessToken, clearOwnerDeviceCookie } from "../lib/owner-session.js";
 import nativeLogin from "../lib/native-login.js";
@@ -300,6 +301,168 @@ async function neonRead(req,res,config){
     return send(res,503,{ok:false,error:"neon_read_unavailable",resource});
   }
 }
+
+
+const KEY_VAULT_PROVIDERS={
+  runninghub:["apiKey"],
+  backblaze:["accountId","accessKeyId","secretAccessKey","bucket","endpoint"],
+  gemini:["apiKey"],
+  x:["clientId","clientSecret"],
+  instagram_session:["sessionId"],
+  buffer:["apiKey"]
+};
+function keyVaultSecret(){
+  const raw=String(process.env.CF_INTEGRATION_VAULT_KEY||"").trim();
+  if(!/^[a-f0-9]{64}$/i.test(raw))throw new Error("integration_vault_key_missing");
+  return Buffer.from(raw,"hex");
+}
+function keyVaultAad(provider,slot,field){
+  return Buffer.from("cloudentflow:key-vault:v1:"+provider+":"+slot+":"+field,"utf8");
+}
+function encryptVaultField(provider,slot,field,value){
+  const iv=randomBytes(12);
+  const cipher=createCipheriv("aes-256-gcm",keyVaultSecret(),iv);
+  cipher.setAAD(keyVaultAad(provider,slot,field));
+  const ciphertext=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);
+  return {algorithm:"A256GCM",iv:iv.toString("base64"),tag:cipher.getAuthTag().toString("base64"),ciphertext:ciphertext.toString("base64")};
+}
+function decryptVaultField(provider,slot,field,record){
+  if(record?.algorithm!=="A256GCM")throw new Error("vault_cipher_format_invalid");
+  const decipher=createDecipheriv("aes-256-gcm",keyVaultSecret(),Buffer.from(record.iv,"base64"));
+  decipher.setAAD(keyVaultAad(provider,slot,field));
+  decipher.setAuthTag(Buffer.from(record.tag,"base64"));
+  return Buffer.concat([decipher.update(Buffer.from(record.ciphertext,"base64")),decipher.final()]).toString("utf8");
+}
+function vaultRecordKey(provider,slot){return "cloudent_key_vault:"+provider+":"+slot;}
+function vaultPublicState(rows){
+  const state={};
+  for(const provider of Object.keys(KEY_VAULT_PROVIDERS)){
+    state[provider]={primary:{configured:false,fields:[],updated_at:null},reserve:{configured:false,fields:[],updated_at:null}};
+  }
+  for(const row of rows){
+    const parts=String(row.key||"").split(":");
+    const provider=parts[1],slot=parts[2];
+    if(!state[provider]||!["primary","reserve"].includes(slot))continue;
+    const fields=row.value?.fields&&typeof row.value.fields==="object"?row.value.fields:{};
+    state[provider][slot]={
+      configured:Object.keys(fields).length>0,
+      fields:Object.keys(fields).filter(x=>KEY_VAULT_PROVIDERS[provider].includes(x)),
+      updated_at:row.updated_at||row.value?.updated_at||null
+    };
+  }
+  return state;
+}
+async function testVaultCredential(provider,values){
+  const timeout=ms=>AbortSignal.timeout(ms);
+  if(provider==="runninghub"){
+    const key=String(values.apiKey||"");
+    if(key.length<8)throw new Error("runninghub_api_key_missing");
+    const response=await fetch("https://www.runninghub.ai/uc/openapi/accountStatus",{
+      method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+      body:JSON.stringify({apikey:key}),signal:timeout(12000),redirect:"error"
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||Number(data?.code)!==0)throw new Error("runninghub_credential_rejected");
+    return {ok:true,message:"API Key RunningHub validada. Nenhum workflow foi executado."};
+  }
+  if(provider==="backblaze"){
+    const id=String(values.accessKeyId||""),secret=String(values.secretAccessKey||"");
+    if(id.length<8||secret.length<16)throw new Error("backblaze_credentials_incomplete");
+    const response=await fetch("https://api.backblazeb2.com/b2api/v3/b2_authorize_account",{
+      method:"GET",headers:{Authorization:"Basic "+Buffer.from(id+":"+secret).toString("base64")},
+      signal:timeout(12000),redirect:"error"
+    });
+    if(!response.ok)throw new Error("backblaze_credential_rejected");
+    const data=await response.json().catch(()=>({}));
+    return {ok:true,message:"Credenciais B2 aceitas. O acesso ao bucket e o endpoint ainda precisam ser testados no fluxo de upload."};
+  }
+  if(provider==="gemini"){
+    const key=String(values.apiKey||"");
+    if(key.length<12)throw new Error("gemini_api_key_missing");
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",{
+      method:"GET",headers:{"x-goog-api-key":key},signal:timeout(12000),redirect:"error"
+    });
+    if(!response.ok)throw new Error("gemini_credential_rejected");
+    return {ok:true,message:"Chave Gemini aceita. Nenhuma geração foi iniciada."};
+  }
+  if(provider==="x")return {ok:true,tested:false,message:"App X salvo. A validação ocorre ao iniciar o fluxo OAuth oficial; não foi disparada autorização."};
+  if(provider==="instagram_session")return {ok:true,tested:false,message:"Session ID salvo. A validação de sessão é feita no Extrator e depende da resposta do Instagram."};
+  if(provider==="buffer")return {ok:true,tested:false,message:"Token Buffer salvo. A validação é feita ao carregar os canais no X Studio."};
+  throw new Error("vault_provider_not_supported");
+}
+async function integrationKeyVault(req,res,config){
+  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+  const proof=await verifyAuthSession(config,token);
+  if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
+  if(proof.access.role!=="admin"||proof.access.user_id!==OWNER_ID)return send(res,403,{ok:false,error:"forbidden"});
+  let body={};
+  if(req.method==="POST"){
+    if(!sameAppOrigin(req))return send(res,403,{ok:false,error:"forbidden_origin"});
+    try{body=jsonBody(req)}catch{return send(res,413,{ok:false,error:"invalid_request"});}
+  }
+  if(!["GET","POST"].includes(req.method))return send(res,405,{ok:false,error:"method_not_allowed"});
+  let sql;
+  try{sql=neonClient();keyVaultSecret();}
+  catch{return send(res,503,{ok:false,error:"integration_vault_not_configured"});}
+  try{
+    if(req.method==="GET"){
+      const rows=await queryRows(sql,
+        "SELECT key,value,updated_at FROM public.app_settings WHERE key LIKE 'cloudent_key_vault:%'",
+        []);
+      return send(res,200,{ok:true,providers:vaultPublicState(rows)});
+    }
+    const provider=String(body.provider||"");
+    const slot=String(body.slot||"reserve");
+    const operation=String(body.operation||"save");
+    if(!Object.prototype.hasOwnProperty.call(KEY_VAULT_PROVIDERS,provider)||!["primary","reserve"].includes(slot)){
+      return send(res,400,{ok:false,error:"invalid_vault_scope"});
+    }
+    const recordKey=vaultRecordKey(provider,slot);
+    if(operation==="clear"){
+      await sql.query("DELETE FROM public.app_settings WHERE key=$1",[recordKey]);
+      return send(res,200,{ok:true,cleared:true});
+    }
+    const rows=await queryRows(sql,"SELECT value FROM public.app_settings WHERE key=$1 LIMIT 1",[recordKey]);
+    const stored=rows[0]?.value&&typeof rows[0].value==="object"?rows[0].value:{};
+    const encryptedFields=stored.fields&&typeof stored.fields==="object"?{...stored.fields}:{};
+    if(operation==="save"){
+      const incoming=body.values&&typeof body.values==="object"?body.values:{};
+      let changed=0;
+      for(const field of KEY_VAULT_PROVIDERS[provider]){
+        if(typeof incoming[field]!=="string"||!incoming[field].trim())continue;
+        const value=incoming[field].trim();
+        if(value.length>8192||/[\\u0000\\r\\n]/.test(value))return send(res,400,{ok:false,error:"invalid_secret_value",field});
+        encryptedFields[field]=encryptVaultField(provider,slot,field,value);
+        changed++;
+      }
+      if(!changed)return send(res,400,{ok:false,error:"no_secret_values_provided"});
+      const now=new Date().toISOString();
+      const value={version:1,provider,slot,fields:encryptedFields,updated_at:now,updated_by:OWNER_ID};
+      await sql.query(
+        "INSERT INTO public.app_settings(id,key,value,updated_at) VALUES(gen_random_uuid(),$1,$2::jsonb,$3::timestamptz) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=EXCLUDED.updated_at",
+        [recordKey,JSON.stringify(value),now]
+      );
+      return send(res,200,{ok:true,saved:true,provider,slot,configured_fields:Object.keys(encryptedFields)});
+    }
+    if(operation==="test"){
+      if(!Object.keys(encryptedFields).length)return send(res,404,{ok:false,error:"vault_slot_empty"});
+      const decrypted={};
+      for(const field of KEY_VAULT_PROVIDERS[provider]){
+        if(encryptedFields[field])decrypted[field]=decryptVaultField(provider,slot,field,encryptedFields[field]);
+      }
+      const result=await testVaultCredential(provider,decrypted);
+      return send(res,200,{ok:true,provider,slot,...result});
+    }
+    return send(res,400,{ok:false,error:"invalid_vault_operation"});
+  }catch(error){
+    const message=String(error?.message||error);
+    const safe=/runninghub_credential_rejected|backblaze_credential_rejected|gemini_credential_rejected|_missing|incomplete|invalid/.test(message)
+      ?message:"integration_vault_operation_failed";
+    console.error("integration-key-vault",safe);
+    return send(res,503,{ok:false,error:safe});
+  }
+}
+
 export default async function handler(req,res){
   if(req.method==="OPTIONS"){
     res.statusCode=204;
@@ -318,6 +481,11 @@ export default async function handler(req,res){
     }catch{return send(res,503,{ok:false,error:"shell_unavailable"});}
   }
   if(["form","form-login","owner-link","owner-device"].includes(action))return nativeLogin(req,res,handler);
+  if(action==="key-vault"){
+    let config;
+    try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}
+    return integrationKeyVault(req,res,config);
+  }
   if(action==="neon-read"){
     if(req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
     let config;
