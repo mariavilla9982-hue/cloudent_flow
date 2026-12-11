@@ -399,6 +399,44 @@ async function neonWrite(req,res,config){
 }
 
 
+async function neonPipelineWrite(req,res,config){
+  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+  const proof=await verifyAuthSession(config,token);
+  if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
+  if(proof.access.role!=="admin"||proof.access.user_id!==OWNER_ID)return send(res,403,{ok:false,error:"forbidden"});
+  if(!sameAppOrigin(req))return send(res,403,{ok:false,error:"forbidden_origin"});
+  if(!["PATCH","DELETE"].includes(req.method))return send(res,405,{ok:false,error:"method_not_allowed"});
+  let body={};try{body=jsonBody(req)}catch{return send(res,413,{ok:false,error:"invalid_request"});}
+  const url=new URL(req.url||"/","https://cloudent.invalid");
+  const action=String(url.searchParams.get("pipeline_action")||"");
+  const id=String(body.id||"");
+  if(!/^[0-9a-f-]{36}$/i.test(id))return send(res,400,{ok:false,error:"invalid_job_id"});
+  let operation="";
+  if(action==="image-pipeline-priority"&&req.method==="PATCH"){
+    if(typeof body.prioritized!=="boolean")return send(res,400,{ok:false,error:"invalid_priority"});
+    operation=body.prioritized?"prioritize":"unprioritize";
+  }else if(action==="image-pipeline-job"&&req.method==="DELETE"){
+    operation="delete";
+  }else{
+    return send(res,404,{ok:false,error:"neon_pipeline_operation_not_supported"});
+  }
+  try{
+    const sql=neonClient();
+    const rows=await queryRows(sql,
+      "SELECT public.genjutsu_queue_action($1::uuid,$2::uuid,$3::text) AS result",
+      [id,proof.access.user_id,operation]
+    );
+    let result=rows[0]?.result||{ok:false,status:404,error:"Vídeo não encontrado."};
+    if(typeof result==="string"){try{result=JSON.parse(result)}catch{result={ok:false,status:503,error:"invalid_pipeline_response"}}}
+    const status=Number(result.status||0);
+    return send(res,result.ok===true?200:(status>=400&&status<=599?status:409),result);
+  }catch(error){
+    console.error("neon-pipeline-write",String(error?.message||error).slice(0,220));
+    return send(res,503,{ok:false,error:"neon_pipeline_write_unavailable"});
+  }
+}
+
+
 const KEY_VAULT_PROVIDERS={
   runninghub:["apiKey"],
   instagram_meta:["pageAccessToken"],
@@ -666,6 +704,11 @@ export default async function handler(req,res){
     let config;
     try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}
     return neonRead(req,res,config);
+  }
+  if(action==="neon-pipeline-write"){
+    let config;
+    try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}
+    return neonPipelineWrite(req,res,config);
   }
   if(action==="neon-write"){
     let config;
