@@ -126,7 +126,7 @@ function publicIntegrationConfig(raw={}){
     frameNodeId:String(raw.frameNodeId||""),
     frameFieldName:String(raw.frameFieldName||"image"),
     concurrency:Number(raw.concurrency||1),
-    apiKeyConfigured:!!raw.apiKeyCipher&&raw.apiKeyConfigured!==false,
+    apiKeyConfigured:(!!raw.apiKeyCipher&&raw.apiKeyConfigured!==false)||raw.vaultApiKeyConfigured===true,
     reconnectRequired:raw.apiKeyConfigured===false
   };
 }
@@ -401,6 +401,7 @@ async function neonWrite(req,res,config){
 
 const KEY_VAULT_PROVIDERS={
   runninghub:["apiKey"],
+  instagram_meta:["pageAccessToken"],
   backblaze:["accountId","accessKeyId","secretAccessKey","bucket","endpoint"],
   gemini:["apiKey"],
   x:["clientId","clientSecret"],
@@ -461,6 +462,17 @@ async function testVaultCredential(provider,values){
     if(!response.ok||Number(data?.code)!==0)throw new Error("runninghub_credential_rejected");
     return {ok:true,message:"API Key RunningHub validada. Nenhum workflow foi executado."};
   }
+  if(provider==="instagram_meta"){
+    const token=String(values.pageAccessToken||"");
+    if(token.length<20)throw new Error("instagram_meta_token_missing");
+    const response=await fetch("https://graph.facebook.com/v24.0/me?fields=id",{
+      method:"GET",headers:{Authorization:"Bearer "+token},
+      signal:timeout(12000),redirect:"error"
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data?.id)throw new Error("instagram_meta_credential_rejected");
+    return {ok:true,message:"Token Meta validado. Nenhuma publicação foi iniciada."};
+  }
   if(provider==="backblaze"){
     const id=String(values.accessKeyId||""),secret=String(values.secretAccessKey||"");
     if(id.length<8||secret.length<16)throw new Error("backblaze_credentials_incomplete");
@@ -486,6 +498,60 @@ async function testVaultCredential(provider,values){
   if(provider==="buffer")return {ok:true,tested:false,message:"Token Buffer salvo. A validação é feita ao carregar os canais no X Studio."};
   throw new Error("vault_provider_not_supported");
 }
+async function neonCredentialImport(req,res,config){
+  if(req.method!=="POST")return send(res,405,{ok:false,error:"method_not_allowed"});
+  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+  const proof=await verifyAuthSession(config,token);
+  if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
+  if(proof.access.role!=="admin"||proof.access.user_id!==OWNER_ID)return send(res,403,{ok:false,error:"forbidden"});
+  let body={};try{body=jsonBody(req)}catch{return send(res,413,{ok:false,error:"invalid_request"});}
+  const runninghubKey=String(body.runninghub?.apiKey||"").trim();
+  const accounts=Array.isArray(body.instagram)?body.instagram:[];
+  const expected=[
+    {id:"c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a",external:"17841447116455294",slot:"primary"},
+    {id:"baab42af-479d-4501-88d6-598be5c4e768",external:"17841455919963997",slot:"reserve"}
+  ];
+  if(!runninghubKey||accounts.length!==2)return send(res,400,{ok:false,error:"credential_payload_incomplete"});
+  const normalized=expected.map(item=>{
+    const supplied=accounts.find(x=>String(x.account_id||"")===item.id);
+    return {...item,token:String(supplied?.page_access_token||"").trim()};
+  });
+  if(normalized.some(x=>x.token.length<20))return send(res,400,{ok:false,error:"instagram_credentials_incomplete"});
+  let sql;
+  try{sql=neonClient();keyVaultSecret()}catch{return send(res,503,{ok:false,error:"integration_vault_not_configured"});}
+  try{
+    await testVaultCredential("runninghub",{apiKey:runninghubKey});
+    for(const account of normalized)await testVaultCredential("instagram_meta",{pageAccessToken:account.token});
+    const save=async(provider,slot,values)=>{
+      const recordKey=vaultRecordKey(provider,slot);
+      const rows=await queryRows(sql,"SELECT value FROM public.app_settings WHERE key=$1 LIMIT 1",[recordKey]);
+      const stored=rows[0]?.value&&typeof rows[0].value==="object"?rows[0].value:{};
+      const fields=stored.fields&&typeof stored.fields==="object"?{...stored.fields}:{};
+      for(const [field,value] of Object.entries(values))fields[field]=encryptVaultField(provider,slot,field,value);
+      const now=new Date().toISOString();
+      const value={version:1,provider,slot,fields,updated_at:now,updated_by:OWNER_ID};
+      await sql.query("INSERT INTO public.app_settings(id,key,value,updated_at) VALUES(gen_random_uuid(),$1,$2::jsonb,$3::timestamptz) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=EXCLUDED.updated_at",[recordKey,JSON.stringify(value),now]);
+    };
+    await save("runninghub","reserve",{apiKey:runninghubKey});
+    for(const account of normalized)await save("instagram_meta",account.slot,{pageAccessToken:account.token});
+    await sql.query(
+      "UPDATE public.integrations SET enabled=true,config=jsonb_set(jsonb_set(COALESCE(config,'{}'::jsonb),'{apiKeyConfigured}','true'::jsonb),'{vaultApiKeyConfigured}','true'::jsonb),last_verified_at=now(),updated_at=now() WHERE provider='runninghub'"
+    );
+    for(const account of normalized){
+      await sql.query(
+        "UPDATE public.platform_accounts SET enabled=true,config=jsonb_set(COALESCE(config,'{}'::jsonb),'{status}','\\"connected\\"'::jsonb),updated_at=now() WHERE id=$1::uuid AND external_account_id=$2",
+        [account.id,account.external]
+      );
+    }
+    return send(res,200,{ok:true,backend:"neon",runninghub:{validated:true},instagram:normalized.map(x=>({account_id:x.id,slot:x.slot,validated:true})),workflows:{production:"2100995504908824578",face_swap:"2098806180381810689"}});
+  }catch(error){
+    const message=String(error?.message||error);
+    const safe=/runninghub_credential_rejected|instagram_meta_credential_rejected|_missing|incomplete|invalid/.test(message)?message:"credential_import_failed";
+    console.error("neon-credential-import",safe);
+    return send(res,422,{ok:false,error:safe});
+  }
+}
+
 async function integrationKeyVault(req,res,config){
   const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"").trim();
   const proof=await verifyAuthSession(config,token);
@@ -577,6 +643,19 @@ export default async function handler(req,res){
     }catch{return send(res,503,{ok:false,error:"shell_unavailable"});}
   }
   if(["form","form-login","owner-link","owner-device"].includes(action))return nativeLogin(req,res,handler);
+  if(action==="neon-session-verify"){
+    if(req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
+    let config;try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}
+    const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+    const proof=await verifyAuthSession(config,token);
+    if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
+    if(proof.access.role!=="admin"||proof.access.user_id!==OWNER_ID)return send(res,403,{ok:false,error:"forbidden"});
+    return send(res,200,{ok:true,owner:true});
+  }
+  if(action==="neon-credential-import"){
+    let config;try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}
+    return neonCredentialImport(req,res,config);
+  }
   if(action==="key-vault"){
     let config;
     try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}
