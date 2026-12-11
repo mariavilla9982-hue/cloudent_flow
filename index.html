@@ -4825,7 +4825,7 @@ async function loadDeferredCloudData(){
   }catch{}
 }
 async function cloudNeonReadFallback(path,retry=true){
-  const query=String(path||"").replace(/^.*?\\?/,"");
+  const query=String(path||"").replace(/^.*?\?/,"");
   const params=new URLSearchParams(query);
   const resource=params.get("resource")||"";
   const readable=["","platform-accounts","queue","production","face-swap","image-pipeline","image-pipeline-characters","image-pipeline-genjutsu-models","dashboard-metrics","automation"];
