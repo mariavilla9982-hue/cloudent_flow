@@ -391,7 +391,7 @@ async function testVaultCredential(provider,values){
   throw new Error("vault_provider_not_supported");
 }
 async function integrationKeyVault(req,res,config){
-  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+  const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"").trim();
   const proof=await verifyAuthSession(config,token);
   if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
   if(proof.access.role!=="admin"||proof.access.user_id!==OWNER_ID)return send(res,403,{ok:false,error:"forbidden"});
@@ -431,7 +431,7 @@ async function integrationKeyVault(req,res,config){
       for(const field of KEY_VAULT_PROVIDERS[provider]){
         if(typeof incoming[field]!=="string"||!incoming[field].trim())continue;
         const value=incoming[field].trim();
-        if(value.length>8192||/[\\u0000\\r\\n]/.test(value))return send(res,400,{ok:false,error:"invalid_secret_value",field});
+        if(value.length>8192||/[\u0000\r\n]/.test(value))return send(res,400,{ok:false,error:"invalid_secret_value",field});
         encryptedFields[field]=encryptVaultField(provider,slot,field,value);
         changed++;
       }
