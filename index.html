@@ -3071,6 +3071,21 @@ body.auth-checking .auth-boot{display:grid}
 }
 
 
+
+/* Integration key vault */
+.vault-intro{margin-bottom:14px;border-color:#353535;background:linear-gradient(180deg,#151515,#101010)}
+.vault-intro p{max-width:1000px;line-height:1.6;color:#c1c1c1}
+.vault-intro .note{color:#9b9b9b}
+.vault-grid{align-items:start}
+.vault-card{min-width:0}
+.vault-card .ui3-info-rows{margin:12px 0}
+.vault-card .ui3-info-rows b{font-size:12px;overflow-wrap:anywhere}
+.vault-card .runninghub-settings-grid{margin:12px 0;gap:10px}
+.vault-card .field input{width:100%;min-width:0}
+.vault-card .vault-actions{margin-top:14px}
+.vault-card .note{display:block;min-height:18px;margin-top:10px;line-height:1.5}
+@media(max-width:760px){.vault-card .vault-actions{display:grid;grid-template-columns:1fr 1fr}.vault-card .vault-actions .btn:first-child{grid-column:1/-1}}
+
 /* ===== CloudentFlow SaaS Brand System — 29/09/2026 ===== */
 .cloudent-mark-svg{width:100%;height:100%;display:block;overflow:visible}
 .cloudent-brand-mark,.mobile-logo,.auth-boot-mark,.login-brand-mark{
@@ -4720,6 +4735,7 @@ function responseErrorMessage(data,status){
   return friendlyCloudentError("",status);
 }
 let cloudAccess=null;
+let integrationVaultState={};
 function canAccessPage(id){return cloudAccess?.role==="admin"||(cloudAccess?.role==="x_user"&&id==="xStudio");}
 function deniedPage(){document.querySelectorAll(".page").forEach(el=>el.classList.add("hidden"));let el=document.getElementById("accessDenied");if(!el){el=document.createElement("section");el.id="accessDenied";el.className="card";document.getElementById("xStudio").parentElement.appendChild(el);}el.hidden=false;el.innerHTML=`<h2>Acesso negado</h2><p>Você não tem permissão para acessar esta área.</p><button class="btn" onclick="document.getElementById('accessDenied').hidden=true;showPage('xStudio')">Abrir X Studio</button>`;}
 async function initCloud(verifiedLogin=null){
@@ -12111,6 +12127,7 @@ function setSettingsTab(tab){
     if(cloudSession)loadNotifications(true).then(settings).catch(()=>settings());
   }else if(tab==="logs"&&cloudSession)loadServerLogs().then(settings);
   else if(tab==="integrations"&&cloudSession)Promise.all([loadProductionData(),loadXIntegrationConfig(),loadPlatformAccounts()]).then(settings).catch(()=>settings());
+  else if(tab==="keys"&&cloudSession){settings();loadIntegrationKeyVault().then(settings).catch(()=>settings());}
   else settings();
 }
 
@@ -12393,6 +12410,122 @@ function systemHealthMarkup(){
   '</div>';
 }
 
+
+async function integrationVaultRequest(method="GET",payload=null){
+  if(!cloudSession?.access_token)throw new Error("Faça login novamente no CloudentFlow.");
+  const response=await fetch("/api/auth-recovery?action=key-vault",{
+    method,
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+cloudSession.access_token},
+    body:payload?JSON.stringify(payload):undefined,
+    cache:"no-store"
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data?.ok!==true)throw new Error(data?.error||"Não foi possível acessar o cofre de chaves.");
+  return data;
+}
+async function loadIntegrationKeyVault(){
+  try{
+    const data=await integrationVaultRequest("GET");
+    integrationVaultState=data.providers||{};
+    return integrationVaultState;
+  }catch(error){
+    integrationVaultState={error:error.message};
+    throw error;
+  }
+}
+function integrationVaultField(provider,field,label,placeholder,type="password"){
+  return '<div class="field"><label>'+label+'</label><input type="'+type+'" autocomplete="off" data-vault-provider="'+provider+'" data-vault-field="'+field+'" placeholder="'+placeholder+'"></div>';
+}
+function integrationVaultCard(provider,title,description,fields){
+  const slot=integrationVaultState?.[provider]?.reserve||{configured:false,fields:[],updated_at:null};
+  const stamp=slot.updated_at?new Date(slot.updated_at).toLocaleString("pt-BR"):"";
+  return '<article class="card ui3-panel vault-card" data-vault-provider="'+provider+'">'+
+    '<div class="ui3-panel-head"><div><span>CHAVE RESERVA</span><h3>'+title+'</h3></div>'+
+    '<span class="status-pill '+(slot.configured?"ok":"warn")+'">'+(slot.configured?"Guardada":"Pendente")+'</span></div>'+
+    '<p class="muted">'+description+'</p>'+
+    '<div class="ui3-info-rows"><div><span>Campos guardados</span><b>'+((slot.fields||[]).length)+' / '+fields.length+'</b></div><div><span>Última atualização</span><b>'+(stamp||"Ainda não configurada")+'</b></div></div>'+
+    '<div class="runninghub-settings-grid">'+fields.map(x=>integrationVaultField(provider,x.key,x.label,x.placeholder,x.type||"password")).join("")+'</div>'+
+    '<small class="muted">Os campos ficam vazios ao abrir. Cole apenas os valores que deseja criar ou substituir; campos vazios mantêm o que já está salvo.</small>'+
+    '<div class="toolbar vault-actions"><button class="btn primary" onclick="saveIntegrationReserve(\''+provider+'\')">Salvar reserva</button>'+
+    '<button class="btn success" onclick="testIntegrationReserve(\''+provider+'\')" '+(!slot.configured?"disabled":"")+'>Testar credencial</button>'+
+    '<button class="btn danger" onclick="clearIntegrationReserve(\''+provider+'\')" '+(!slot.configured?"disabled":"")+'>Remover reserva</button></div>'+
+    '<div class="note" id="vault-result-'+provider+'" aria-live="polite"></div></article>';
+}
+function integrationKeyVaultMarkup(){
+  const error=integrationVaultState?.error;
+  const cards=[
+    integrationVaultCard("runninghub","RunningHub","Reserva da API Key usada pela Produção IA. O workflow e seus nodes não são alterados.",[
+      {key:"apiKey",label:"API Key reserva",placeholder:"Cole a API Key reserva do RunningHub"}
+    ]),
+    integrationVaultCard("backblaze","Backblaze B2","Credenciais S3 de reserva para armazenamento de mídia.",[
+      {key:"accountId",label:"Account ID",placeholder:"Account ID"},
+      {key:"accessKeyId",label:"Access Key ID",placeholder:"Key ID"},
+      {key:"secretAccessKey",label:"Secret Access Key",placeholder:"Application Key"},
+      {key:"bucket",label:"Bucket",placeholder:"Nome do bucket",type:"text"},
+      {key:"endpoint",label:"Endpoint",placeholder:"https://s3.us-east-005.backblazeb2.com",type:"text"}
+    ]),
+    integrationVaultCard("gemini","Gemini / LLM","Chave reserva do serviço Gemini usado nas etapas de preparação de prompts.",[
+      {key:"apiKey",label:"API Key reserva",placeholder:"Cole a API Key reserva do Gemini"}
+    ]),
+    integrationVaultCard("x","X · OAuth 2.0","Par reserva do App X. A conexão de contas continua sendo feita por OAuth oficial.",[
+      {key:"clientId",label:"OAuth Client ID reserva",placeholder:"Client ID"},
+      {key:"clientSecret",label:"OAuth Client Secret reserva",placeholder:"Client Secret"}
+    ]),
+    integrationVaultCard("instagram_session","Instagram · Extrator","Session ID reserva da sua própria conta. Não substitui a conexão profissional por OAuth.",[
+      {key:"sessionId",label:"Session ID reserva",placeholder:"Cole o sessionid da sua própria conta"}
+    ]),
+    integrationVaultCard("buffer","Buffer · X Studio","Token reserva do Buffer para o fluxo de postagem X.",[
+      {key:"apiKey",label:"Access Token reserva",placeholder:"Cole o token de acesso do Buffer"}
+    ])
+  ];
+  return '<div class="vault-intro card ui3-panel"><div class="ui3-panel-head"><div><span>SEGREDOS · NEON STAGING</span><h3>Cofre de chaves reserva</h3></div><span class="status-pill ok">Criptografia AES-256-GCM</span></div>'+
+    '<p>Cadastre as credenciais reserva separadas por serviço. Os valores são criptografados no servidor antes de serem gravados no Neon; o navegador nunca recebe o segredo de volta.</p>'+
+    '<p class="muted"><b>Estado real:</b> o cofre guarda e testa algumas credenciais. Os workers ainda usam as credenciais principais já configuradas no backend antigo; o failover automático para estas reservas será ligado numa etapa própria e validada. Salvar aqui não inicia geração, publicação ou consumo de créditos.</p>'+
+    '<p class="note">Não coloque aqui NEON_DATABASE_URL, SUPABASE_SERVICE_ROLE_KEY, worker secrets ou outras variáveis raiz do servidor. Elas ficam protegidas nas variáveis de ambiente do Vercel.</p>'+
+    (error?'<div class="api-warning">Cofre indisponível: '+String(error).replace(/[<>&"]/g,"")+'</div>':"")+
+    '</div><div class="ui3-settings-grid vault-grid">'+cards.join("")+'</div>';
+}
+async function saveIntegrationReserve(provider){
+  const root=document.querySelector('[data-vault-provider="'+provider+'"]');
+  if(!root)return;
+  const values={};
+  root.querySelectorAll("[data-vault-field]").forEach(input=>{
+    if(input.value.trim())values[input.dataset.vaultField]=input.value.trim();
+  });
+  if(!Object.keys(values).length){toast("Cole pelo menos um campo antes de salvar.","warn");return;}
+  const result=root.querySelector(".note");
+  try{
+    if(result)result.textContent="Criptografando e salvando no Neon…";
+    await integrationVaultRequest("POST",{operation:"save",provider,slot:"reserve",values});
+    root.querySelectorAll("[data-vault-field]").forEach(input=>input.value="");
+    await loadIntegrationKeyVault();settings();
+    toast("Chave reserva salva no cofre Neon.","ok");
+  }catch(error){
+    if(result)result.textContent="Falha ao salvar: "+error.message;
+    toast("Cofre: "+error.message,"err");
+  }
+}
+async function testIntegrationReserve(provider){
+  const result=document.getElementById("vault-result-"+provider);
+  try{
+    if(result)result.textContent="Testando a credencial no serviço…";
+    const response=await integrationVaultRequest("POST",{operation:"test",provider,slot:"reserve"});
+    if(result)result.textContent=response.message|| (response.tested===false?"Salva; teste externo não disponível para este tipo de credencial.":"Credencial validada.");
+    toast(response.tested===false?"Credencial salva; validação específica pendente.":"Credencial validada.","ok");
+  }catch(error){
+    if(result)result.textContent="Teste falhou: "+error.message;
+    toast("Teste: "+error.message,"err");
+  }
+}
+async function clearIntegrationReserve(provider){
+  if(!confirm("Remover a chave reserva deste serviço do cofre Neon?"))return;
+  try{
+    await integrationVaultRequest("POST",{operation:"clear",provider,slot:"reserve"});
+    await loadIntegrationKeyVault();settings();
+    toast("Chave reserva removida.","ok");
+  }catch(error){toast("Não consegui remover: "+error.message,"err")}
+}
+
 function settings(){
   const user=cloudSession?.user,ig=instagramIntegration;
   const rh=productionData?.integration||{},rhCfg=rh.config||{},rhWorker=productionData?.worker,rhStatus=productionData?.runninghubStatus||{};
@@ -12400,7 +12533,7 @@ function settings(){
   const rhReady=!!(rh.enabled&&rhMapped&&rhCfg.apiKeyConfigured);
   const a=automationData||{settings:{},workers:[]};
   const cfg=a.settings?.automation||{},smart=a.settings?.smart_scheduler||{};
-  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["automation","Automação"],["logs","Logs"]];
+  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["keys","Cofre de chaves"],["automation","Automação"],["logs","Logs"]];
   let body="";
 
   if(settingsTab==="general"){
@@ -12591,6 +12724,8 @@ function settings(){
         </div>
       </div>
     </div>`;
+  }else if(settingsTab==="keys"){
+    body=integrationKeyVaultMarkup();
   }else if(settingsTab==="automation"){
     body=`<div class="card ui3-panel"><div class="ui3-panel-head"><div><span>Automação</span><h3>Resumo</h3></div></div>
       <div class="ui3-info-rows"><div><span>Publicação 24/7</span><b>Ativa</b></div><div><span>Coleta automática</span><b>30m · 2h · 6h · 24h · 48h</b></div><div><span>Calendário automático</span><b>${cfg.autoOptimizeCalendar!==false?"Ativo":"Pausado"}</b></div><div><span>Smart Scheduler</span><b>${smart.enabled!==false?"Ativo":"Pausado"}</b></div></div>
