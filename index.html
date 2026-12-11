@@ -4830,7 +4830,7 @@ async function cloudFetch(path="",options={},retry=true){
   const method=String(options.method||"GET").toUpperCase();
   const res=await fetch(EDGE_URL+path,{...options,headers});
   if(res.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
-  if(res.status===402&&method==="GET"){
+  if((res.status===402||res.status===404)&&method==="GET"){
     const query=String(path||"").replace(/^.*?\?/,"");
     const params=new URLSearchParams(query);
     const resource=params.get("resource")||"";
