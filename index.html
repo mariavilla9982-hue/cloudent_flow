@@ -12208,7 +12208,7 @@ function setSettingsTab(tab){
     if(cloudSession)loadNotifications(true).then(settings).catch(()=>settings());
   }else if(tab==="logs"&&cloudSession)loadServerLogs().then(settings);
   else if(tab==="integrations"&&cloudSession)Promise.all([loadProductionData(),loadXIntegrationConfig(),loadPlatformAccounts()]).then(settings).catch(()=>settings());
-  else if(tab==="keys"&&cloudSession){settings();loadIntegrationKeyVault().then(settings).catch(()=>settings());}
+  else if((tab==="keys"||tab==="meta")&&cloudSession){settings();loadIntegrationKeyVault().then(settings).catch(()=>settings());}
   else settings();
 }
 
@@ -12517,20 +12517,36 @@ async function loadIntegrationKeyVault(){
 function integrationVaultField(provider,field,label,placeholder,type="password"){
   return '<div class="field"><label>'+label+'</label><input type="'+type+'" autocomplete="off" data-vault-provider="'+provider+'" data-vault-field="'+field+'" placeholder="'+placeholder+'"></div>';
 }
-function integrationVaultCard(provider,title,description,fields){
-  const slot=integrationVaultState?.[provider]?.reserve||{configured:false,fields:[],updated_at:null};
+function integrationVaultCard(provider,title,description,fields,slotName="reserve",scopeLabel="CHAVE RESERVA",actionLabel="reserva"){
+  const slot=integrationVaultState?.[provider]?.[slotName]||{configured:false,fields:[],updated_at:null};
   const stamp=slot.updated_at?new Date(slot.updated_at).toLocaleString("pt-BR"):"";
-  return '<article class="card ui3-panel vault-card" data-vault-provider="'+provider+'">'+
-    '<div class="ui3-panel-head"><div><span>CHAVE RESERVA</span><h3>'+title+'</h3></div>'+
+  return '<article class="card ui3-panel vault-card" data-vault-provider="'+provider+'" data-vault-slot="'+slotName+'">'+
+    '<div class="ui3-panel-head"><div><span>'+scopeLabel+'</span><h3>'+title+'</h3></div>'+
     '<span class="status-pill '+(slot.configured?"ok":"warn")+'">'+(slot.configured?"Guardada":"Pendente")+'</span></div>'+
     '<p class="muted">'+description+'</p>'+
     '<div class="ui3-info-rows"><div><span>Campos guardados</span><b>'+((slot.fields||[]).length)+' / '+fields.length+'</b></div><div><span>Última atualização</span><b>'+(stamp||"Ainda não configurada")+'</b></div></div>'+
     '<div class="runninghub-settings-grid">'+fields.map(x=>integrationVaultField(provider,x.key,x.label,x.placeholder,x.type||"password")).join("")+'</div>'+
     '<small class="muted">Os campos ficam vazios ao abrir. Cole apenas os valores que deseja criar ou substituir; campos vazios mantêm o que já está salvo.</small>'+
-    '<div class="toolbar vault-actions"><button class="btn primary" onclick="saveIntegrationReserve(\''+provider+'\')">Salvar reserva</button>'+
-    '<button class="btn success" onclick="testIntegrationReserve(\''+provider+'\')" '+(!slot.configured?"disabled":"")+'>Testar credencial</button>'+
-    '<button class="btn danger" onclick="clearIntegrationReserve(\''+provider+'\')" '+(!slot.configured?"disabled":"")+'>Remover reserva</button></div>'+
-    '<div class="note" id="vault-result-'+provider+'" aria-live="polite"></div></article>';
+    '<div class="toolbar vault-actions"><button class="btn primary" onclick="saveIntegrationReserve(this)">Salvar '+actionLabel+'</button>'+
+    '<button class="btn success" onclick="testIntegrationReserve(this)" '+(!slot.configured?"disabled":"")+'>Testar '+actionLabel+'</button>'+
+    '<button class="btn danger" onclick="clearIntegrationReserve(this)" '+(!slot.configured?"disabled":"")+'>Remover '+actionLabel+'</button></div>'+
+    '<div class="note" id="vault-result-'+provider+'-'+slotName+'" aria-live="polite"></div></article>';
+}
+function integrationMetaVaultMarkup(){
+  const error=integrationVaultState?.error;
+  const cards=[
+    integrationVaultCard("instagram_meta","Jujuh · @jujuhmartinss","Token de acesso da Página do Facebook vinculada ao Instagram da Jujuh. O teste confirma se o token está associado a esta conta.",[
+      {key:"pageAccessToken",label:"Page Access Token · Jujuh",placeholder:"Cole aqui o token da Página ligada à Jujuh"}
+    ],"primary","META / INSTAGRAM · JUJUH","token"),
+    integrationVaultCard("instagram_meta","JapinhahBR · @japinhahbr","Token de acesso da Página do Facebook vinculada ao Instagram da JapinhahBR. O teste confirma se o token está associado a esta conta.",[
+      {key:"pageAccessToken",label:"Page Access Token · JapinhahBR",placeholder:"Cole aqui o token da Página ligada à JapinhahBR"}
+    ],"reserve","META / INSTAGRAM · JAPINHAHBR","token")
+  ];
+  return '<div class="vault-intro card ui3-panel"><div class="ui3-panel-head"><div><span>META GRAPH API · NEON STAGING</span><h3>Conexões Instagram</h3></div><span class="status-pill ok">AES-256-GCM</span></div>'+
+    '<p>Insira um <b>Page Access Token</b> para cada Página do Facebook que está vinculada à respectiva conta profissional do Instagram. Os tokens são criptografados no servidor e não voltam a aparecer na tela.</p>'+
+    '<p class="muted"><b>Importante:</b> o botão Testar consulta a Meta e confere se o token corresponde à conta indicada. Salvar aqui guarda as credenciais no Neon de staging; não liga workers, não ativa contas e não publica conteúdo. A produção continua usando a conexão atual até a migração ser validada.</p>'+
+    (error?'<div class="api-warning">Cofre indisponível: '+String(error).replace(/[<>&"]/g,"")+'</div>':"")+
+    '</div><div class="ui3-settings-grid vault-grid">'+cards.join("")+'</div>';
 }
 function integrationKeyVaultMarkup(){
   const error=integrationVaultState?.error;
@@ -12566,9 +12582,10 @@ function integrationKeyVaultMarkup(){
     (error?'<div class="api-warning">Cofre indisponível: '+String(error).replace(/[<>&"]/g,"")+'</div>':"") +
     '</div><div class="ui3-settings-grid vault-grid">'+cards.join("")+'</div>';
 }
-async function saveIntegrationReserve(provider){
-  const root=document.querySelector('[data-vault-provider="'+provider+'"]');
+async function saveIntegrationReserve(button){
+  const root=button?.closest?.(".vault-card");
   if(!root)return;
+  const provider=root.dataset.vaultProvider,slotName=root.dataset.vaultSlot||"reserve";
   const values={};
   root.querySelectorAll("[data-vault-field]").forEach(input=>{
     if(input.value.trim())values[input.dataset.vaultField]=input.value.trim();
@@ -12577,20 +12594,23 @@ async function saveIntegrationReserve(provider){
   const result=root.querySelector(".note");
   try{
     if(result)result.textContent="Criptografando e salvando no Neon…";
-    await integrationVaultRequest("POST",{operation:"save",provider,slot:"reserve",values});
+    await integrationVaultRequest("POST",{operation:"save",provider,slot:slotName,values});
     root.querySelectorAll("[data-vault-field]").forEach(input=>input.value="");
     await loadIntegrationKeyVault();settings();
-    toast("Chave reserva salva no cofre Neon.","ok");
+    toast(slotName==="reserve"?"Credencial reserva salva no cofre Neon.":"Token salvo no cofre Neon.","ok");
   }catch(error){
     if(result)result.textContent="Falha ao salvar: "+error.message;
     toast("Cofre: "+error.message,"err");
   }
 }
-async function testIntegrationReserve(provider){
-  const result=document.getElementById("vault-result-"+provider);
+async function testIntegrationReserve(button){
+  const root=button?.closest?.(".vault-card");
+  if(!root)return;
+  const provider=root.dataset.vaultProvider,slotName=root.dataset.vaultSlot||"reserve";
+  const result=root.querySelector(".note");
   try{
     if(result)result.textContent="Testando a credencial no serviço…";
-    const response=await integrationVaultRequest("POST",{operation:"test",provider,slot:"reserve"});
+    const response=await integrationVaultRequest("POST",{operation:"test",provider,slot:slotName});
     if(result)result.textContent=response.message|| (response.tested===false?"Salva; teste externo não disponível para este tipo de credencial.":"Credencial validada.");
     toast(response.tested===false?"Credencial salva; validação específica pendente.":"Credencial validada.","ok");
   }catch(error){
@@ -12598,14 +12618,18 @@ async function testIntegrationReserve(provider){
     toast("Teste: "+error.message,"err");
   }
 }
-async function clearIntegrationReserve(provider){
-  if(!confirm("Remover a chave reserva deste serviço do cofre Neon?"))return;
+async function clearIntegrationReserve(button){
+  const root=button?.closest?.(".vault-card");
+  if(!root)return;
+  const provider=root.dataset.vaultProvider,slotName=root.dataset.vaultSlot||"reserve";
+  if(!confirm("Remover esta credencial do cofre Neon?"))return;
   try{
-    await integrationVaultRequest("POST",{operation:"clear",provider,slot:"reserve"});
+    await integrationVaultRequest("POST",{operation:"clear",provider,slot:slotName});
     await loadIntegrationKeyVault();settings();
-    toast("Chave reserva removida.","ok");
+    toast("Credencial removida do cofre Neon.","ok");
   }catch(error){toast("Não consegui remover: "+error.message,"err")}
 }
+
 
 function settings(){
   const user=cloudSession?.user,ig=instagramIntegration;
@@ -12614,7 +12638,7 @@ function settings(){
   const rhReady=!!(rh.enabled&&rhMapped&&rhCfg.apiKeyConfigured);
   const a=automationData||{settings:{},workers:[]};
   const cfg=a.settings?.automation||{},smart=a.settings?.smart_scheduler||{};
-  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["keys","Cofre de chaves"],["automation","Automação"],["logs","Logs"]];
+  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["meta","Meta / Instagram"],["keys","Cofre de chaves"],["automation","Automação"],["logs","Logs"]];
   let body="";
 
   if(settingsTab==="general"){
@@ -12805,6 +12829,8 @@ function settings(){
         </div>
       </div>
     </div>`;
+  }else if(settingsTab==="meta"){
+    body=integrationMetaVaultMarkup();
   }else if(settingsTab==="keys"){
     body=integrationKeyVaultMarkup();
   }else if(settingsTab==="automation"){
