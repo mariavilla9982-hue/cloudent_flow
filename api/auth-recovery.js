@@ -371,7 +371,7 @@ async function neonWrite(req,res,config){
   if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
   if(proof.access.role!=="admin")return send(res,403,{ok:false,error:"forbidden"});
   if(!sameAppOrigin(req))return send(res,403,{ok:false,error:"forbidden_origin"});
-  if(!["PATCH","DELETE"].includes(req.method))return send(res,405,{ok:false,error:"method_not_allowed"});
+  if(!["POST","PATCH","DELETE"].includes(req.method))return send(res,405,{ok:false,error:"method_not_allowed"});
   let body={};try{body=jsonBody(req)}catch{return send(res,413,{ok:false,error:"invalid_request"});}
   const id=String(body.id||"");
   if(!/^[0-9a-f-]{36}$/i.test(id))return send(res,400,{ok:false,error:"invalid_schedule_id"});
@@ -412,16 +412,39 @@ async function neonPipelineWrite(req,res,config){
   const id=String(body.id||"");
   if(!/^[0-9a-f-]{36}$/i.test(id))return send(res,400,{ok:false,error:"invalid_job_id"});
   let operation="";
+  let resultRows=[];
+  let sql;
+  try{sql=neonClient()}catch{return send(res,503,{ok:false,error:"neon_database_unavailable"});}
   if(action==="image-pipeline-priority"&&req.method==="PATCH"){
     if(typeof body.prioritized!=="boolean")return send(res,400,{ok:false,error:"invalid_priority"});
     operation=body.prioritized?"prioritize":"unprioritize";
   }else if(action==="image-pipeline-job"&&req.method==="DELETE"){
     operation="delete";
+    const owned=await queryRows(sql,"SELECT meta FROM public.face_swap_jobs WHERE id=$1::uuid AND user_id=$2::uuid AND hidden_at IS NULL LIMIT 1",[id,proof.access.user_id]);
+    if(!owned.length)return send(res,404,{ok:false,error:"Vídeo não encontrado."});
+    if(owned[0]?.meta?.video_workflow?.key!=="genjutsu")return send(res,501,{ok:false,error:"A exclusão desta etapa do Face Swap ainda não foi migrada para o Neon."});
+  }else if(action==="production-schedule"&&req.method==="POST"){
+    const accountId=String(body.platform_account_id||"");
+    const scheduledAt=String(body.scheduled_at||"");
+    const allowedAccounts=new Set(["c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a","baab42af-479d-4501-88d6-598be5c4e768"]);
+    if(!allowedAccounts.has(accountId))return send(res,400,{ok:false,error:"Conta Instagram não permitida para esta migração."});
+    if(!Number.isFinite(Date.parse(scheduledAt)))return send(res,400,{ok:false,error:"Horário inválido."});
+    const owned=await queryRows(sql,"SELECT meta FROM public.production_jobs WHERE id=$1::uuid AND user_id=$2::uuid AND hidden_at IS NULL LIMIT 1",[id,proof.access.user_id]);
+    if(!owned.length)return send(res,404,{ok:false,error:"Vídeo não encontrado."});
+    if(owned[0]?.meta?.workflow_key!=="genjutsu"||String(owned[0]?.meta?.workflow_id||"")!=="2124648844280733698")
+      return send(res,501,{ok:false,error:"A agenda dos outros fluxos ainda não foi migrada para o Neon."});
+    resultRows=await queryRows(sql,
+      "SELECT public.schedule_genjutsu_result($1::uuid,$2::uuid,$3::uuid,$4::timestamptz,$5::text) AS result",
+      [id,proof.access.user_id,accountId,scheduledAt,String(body.caption||"").slice(0,2200)]
+    );
+    let result=resultRows[0]?.result||{ok:false,status:404,error:"Vídeo não encontrado."};
+    if(typeof result==="string"){try{result=JSON.parse(result)}catch{result={ok:false,status:503,error:"invalid_pipeline_response"}}}
+    const status=Number(result.status||0);
+    return send(res,result.ok===true?200:(status>=400&&status<=599?status:409),result);
   }else{
     return send(res,404,{ok:false,error:"neon_pipeline_operation_not_supported"});
   }
   try{
-    const sql=neonClient();
     const rows=await queryRows(sql,
       "SELECT public.genjutsu_queue_action($1::uuid,$2::uuid,$3::text) AS result",
       [id,proof.access.user_id,operation]
