@@ -4824,29 +4824,38 @@ async function loadDeferredCloudData(){
     if(currentPage==="overview")renderAll();
   }catch{}
 }
+async function cloudNeonReadFallback(path,retry=true){
+  const query=String(path||"").replace(/^.*?\\?/,"");
+  const params=new URLSearchParams(query);
+  const resource=params.get("resource")||"";
+  const readable=["","platform-accounts","queue","production","face-swap","image-pipeline","image-pipeline-characters","image-pipeline-genjutsu-models","dashboard-metrics","automation"];
+  if(!readable.includes(resource))return {handled:false};
+  const target="/api/auth-recovery?action=neon-read"+(params.toString()?"&"+params.toString():"");
+  const fallback=await fetch(target,{method:"GET",headers:{Authorization:"Bearer "+cloudSession.access_token},cache:"no-store"});
+  let fallbackData=null;try{fallbackData=await fallback.json()}catch{}
+  if(fallback.status===401&&retry&&await refreshCloudSession())return {handled:true,retry:true};
+  if(!fallback.ok)throw new Error(responseErrorMessage(fallbackData,fallback.status));
+  return {handled:true,data:fallbackData};
+}
 async function cloudFetch(path="",options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
   const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
   const method=String(options.method||"GET").toUpperCase();
-  const res=await fetch(EDGE_URL+path,{...options,headers});
+  let res;
+  try{res=await fetch(EDGE_URL+path,{...options,headers});}
+  catch(networkError){
+    if(method==="GET"){
+      const fallback=await cloudNeonReadFallback(path,retry);
+      if(fallback.retry)return cloudFetch(path,options,false);
+      if(fallback.handled)return fallback.data;
+    }
+    throw networkError;
+  }
   if(res.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
   if((res.status===402||res.status===404)&&method==="GET"){
-    const query=String(path||"").replace(/^.*?\?/,"");
-    const params=new URLSearchParams(query);
-    const resource=params.get("resource")||"";
-    const readable=["","platform-accounts","queue","production","face-swap","image-pipeline","image-pipeline-characters","image-pipeline-genjutsu-models","dashboard-metrics","automation"];
-    if(readable.includes(resource)){
-      const target="/api/auth-recovery?action=neon-read"+(params.toString()?"&"+params.toString():"");
-      const fallback=await fetch(target,{
-        method:"GET",
-        headers:{Authorization:"Bearer "+cloudSession.access_token},
-        cache:"no-store"
-      });
-      let fallbackData=null;try{fallbackData=await fallback.json()}catch{}
-      if(fallback.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
-      if(!fallback.ok)throw new Error(responseErrorMessage(fallbackData,fallback.status));
-      return fallbackData;
-    }
+    const fallback=await cloudNeonReadFallback(path,retry);
+    if(fallback.retry)return cloudFetch(path,options,false);
+    if(fallback.handled)return fallback.data;
   }
   let data=null;try{data=await res.json()}catch{}
   if(!res.ok)throw new Error(responseErrorMessage(data,res.status));
