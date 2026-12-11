@@ -189,7 +189,7 @@ async function neonRead(req,res,config){
         LEFT JOIN public.latest_instagram_metrics m
           ON m.platform_account_id=a.id
           AND m.posted_at >= NOW() - ($2::int * INTERVAL '1 day')
-        WHERE a.workspace_id=$1::uuid AND lower(a.platform)='instagram'
+        WHERE a.workspace_id=$1::uuid AND lower(a.platform)='instagram' AND a.external_account_id IN ('17841447116455294','17841455919963997')
         GROUP BY a.id,a.account_label,a.enabled
         ORDER BY a.created_at ASC`,
         [access.workspace_id,days]
@@ -199,7 +199,7 @@ async function neonRead(req,res,config){
     if(resource==="platform-accounts"){
       const [accounts,links,settings]=await Promise.all([
         queryRows(sql,
-          "SELECT id::text,platform,external_account_id,account_label,enabled,config,created_at,updated_at FROM public.platform_accounts WHERE workspace_id=$1::uuid ORDER BY created_at ASC",
+          "SELECT id::text,platform,external_account_id,account_label,enabled,config,created_at,updated_at FROM public.platform_accounts WHERE workspace_id=$1::uuid AND (lower(platform)<>'instagram' OR external_account_id IN ('17841447116455294','17841455919963997')) ORDER BY created_at ASC",
           [access.workspace_id]),
         queryRows(sql,
           "SELECT mother_id::text,child_id::text,position,sync_enabled FROM public.instagram_scale_links"),
