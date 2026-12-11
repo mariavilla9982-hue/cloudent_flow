@@ -147,6 +147,33 @@ async function neonRead(req,res,config){
       );
       return send(res,200,{ok:true,service:"CloudentFlow Backend",stage:5,schedules:Number(rows[0]?.schedules||0),user:access.user_id,backend:"neon"});
     }
+    if(resource==="dashboard-metrics"){
+      const requestedDays=Number(url.searchParams.get("days")||1);
+      const days=[1,7,30,90].includes(requestedDays)?requestedDays:1;
+      const accounts=await queryRows(sql,
+        `SELECT a.id::text AS account_id,a.account_label,a.enabled,
+          COUNT(m.instagram_media_record_id)::int AS media_count,
+          COUNT(m.instagram_media_record_id) FILTER (WHERE m.media_product_type='REELS')::int AS reels,
+          COUNT(m.instagram_media_record_id) FILTER (WHERE m.media_product_type='STORY')::int AS stories,
+          COALESCE(SUM(m.views),0)::bigint AS views,
+          COALESCE(SUM(m.reach),0)::bigint AS reach,
+          COALESCE(SUM(m.likes),0)::bigint AS likes,
+          COALESCE(SUM(m.comments),0)::bigint AS comments,
+          COALESCE(SUM(m.shares),0)::bigint AS shares,
+          COALESCE(SUM(m.saves),0)::bigint AS saves,
+          MAX(m.collected_at) AS period_collected_at,
+          (SELECT MAX(allm.collected_at) FROM public.latest_instagram_metrics allm WHERE allm.platform_account_id=a.id) AS last_collected_at
+        FROM public.platform_accounts a
+        LEFT JOIN public.latest_instagram_metrics m
+          ON m.platform_account_id=a.id
+          AND m.posted_at >= NOW() - ($2::int * INTERVAL '1 day')
+        WHERE a.workspace_id=$1::uuid AND lower(a.platform)='instagram'
+        GROUP BY a.id,a.account_label,a.enabled
+        ORDER BY a.created_at ASC`,
+        [access.workspace_id,days]
+      );
+      return send(res,200,{ok:true,backend:"neon",days,accounts});
+    }
     if(resource==="platform-accounts"){
       const [accounts,links,settings]=await Promise.all([
         queryRows(sql,
@@ -248,10 +275,10 @@ async function neonRead(req,res,config){
         worker:worker?{...worker,online:online(worker)}:null
       });
     }
-    if(resource==="face-swap"){
+    if(resource==="face-swap"||resource==="image-pipeline"){
       const [jobs,integrations,workers,faceCount,prodActive,prodWaiting]=await Promise.all([
         queryRows(sql,
-          "SELECT id::text,storage_provider,original_file_name,original_mime_type,original_size_bytes,frame_storage_path,frame_file_name,frame_mime_type,frame_size_bytes,status,progress,auto_send,runninghub_task_id,runninghub_frame_file,result_storage_path,result_file_name,result_mime_type,result_size_bytes,production_job_id::text,attempt_count,max_attempts,started_at,completed_at,last_error,meta,created_at,updated_at,credits_before,credits_after,credits_used,runninghub_cost_money,runninghub_third_party_cost_money,runninghub_runtime_seconds FROM public.face_swap_jobs WHERE user_id=$1::uuid AND hidden_at IS NULL ORDER BY created_at DESC LIMIT 100",
+          "SELECT id::text,storage_provider,original_storage_path,original_file_name,original_mime_type,original_size_bytes,frame_storage_path,frame_file_name,frame_mime_type,frame_size_bytes,status,progress,auto_send,runninghub_task_id,runninghub_frame_file,result_storage_path,result_file_name,result_mime_type,result_size_bytes,production_job_id::text,attempt_count,max_attempts,started_at,completed_at,last_error,meta,created_at,updated_at,credits_before,credits_after,credits_used,runninghub_cost_money,runninghub_third_party_cost_money,runninghub_runtime_seconds FROM public.face_swap_jobs WHERE user_id=$1::uuid AND hidden_at IS NULL ORDER BY created_at DESC LIMIT 100",
           [access.user_id]),
         queryRows(sql,"SELECT enabled,config FROM public.integrations WHERE provider='runninghub' LIMIT 1"),
         queryRows(sql,"SELECT worker_name,last_heartbeat,last_success_at,last_error,last_jobs,updated_at FROM public.worker_runtime WHERE worker_name='production' LIMIT 1"),
@@ -261,12 +288,25 @@ async function neonRead(req,res,config){
       ]);
       const linkedIds=jobs.map(job=>job.production_job_id).filter(Boolean);
       const linked=linkedIds.length?await queryRows(sql,
-        "SELECT id::text,status,progress,result_video_id::text,result_storage_path,credits_used,runninghub_cost_money,runninghub_third_party_cost_money,runninghub_runtime_seconds,started_at,completed_at,last_error,updated_at FROM public.production_jobs WHERE id=ANY($1::uuid[]) AND user_id=$2::uuid",
+        "SELECT id::text,status,progress,result_video_id::text,result_storage_path,original_file_name,credits_used,runninghub_cost_money,runninghub_third_party_cost_money,runninghub_runtime_seconds,started_at,completed_at,last_error,meta,updated_at FROM public.production_jobs WHERE id=ANY($1::uuid[]) AND user_id=$2::uuid",
         [linkedIds,access.user_id]):[];
       const byId=new Map(linked.map(row=>[row.id,row]));
       const integration=integrations[0]||{},worker=workers[0]||null,raw=integration.config||{};
       return send(res,200,{
-        jobs:jobs.map(job=>({...job,meta:safeMeta(job.meta||{}),production:job.production_job_id?byId.get(job.production_job_id)||null:null})),
+        jobs:jobs.map(job=>{
+          const meta=safeMeta(job.meta||{});
+          const production=job.production_job_id?byId.get(job.production_job_id)||null:null;
+          return {
+            ...job,meta,
+            production:production?{...production,meta:safeMeta(production.meta||{})}:null,
+            media:{
+              original:!!job.original_storage_path,
+              frame:!!job.frame_storage_path||!!meta.face_swap_result?.path,
+              reuseOriginal:!!job.original_storage_path,
+              reuseFrame:!!job.frame_storage_path||!!meta.face_swap_result?.path
+            }
+          };
+        }),
         runninghub:{concurrency:Math.max(1,Math.min(10,Number(raw.concurrency||1))),face_swap_active:Number(faceCount[0]?.n||0),production_active:Number(prodActive[0]?.n||0),total_active:Number(faceCount[0]?.n||0)+Number(prodActive[0]?.n||0),production_waiting:Number(prodWaiting[0]?.n||0)},
         workflow:{
           enabled:integration.enabled!==false&&raw.faceSwapEnabled!==false,
