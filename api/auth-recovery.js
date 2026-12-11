@@ -371,7 +371,7 @@ async function neonWrite(req,res,config){
   if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
   if(proof.access.role!=="admin")return send(res,403,{ok:false,error:"forbidden"});
   if(!sameAppOrigin(req))return send(res,403,{ok:false,error:"forbidden_origin"});
-  if(!["POST","PATCH","DELETE"].includes(req.method))return send(res,405,{ok:false,error:"method_not_allowed"});
+  if(!["PATCH","DELETE"].includes(req.method))return send(res,405,{ok:false,error:"method_not_allowed"});
   let body={};try{body=jsonBody(req)}catch{return send(res,413,{ok:false,error:"invalid_request"});}
   const id=String(body.id||"");
   if(!/^[0-9a-f-]{36}$/i.test(id))return send(res,400,{ok:false,error:"invalid_schedule_id"});
@@ -405,7 +405,7 @@ async function neonPipelineWrite(req,res,config){
   if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
   if(proof.access.role!=="admin"||proof.access.user_id!==OWNER_ID)return send(res,403,{ok:false,error:"forbidden"});
   if(!sameAppOrigin(req))return send(res,403,{ok:false,error:"forbidden_origin"});
-  if(!["PATCH","DELETE"].includes(req.method))return send(res,405,{ok:false,error:"method_not_allowed"});
+  if(!["POST","PATCH","DELETE"].includes(req.method))return send(res,405,{ok:false,error:"method_not_allowed"});
   let body={};try{body=jsonBody(req)}catch{return send(res,413,{ok:false,error:"invalid_request"});}
   const url=new URL(req.url||"/","https://cloudent.invalid");
   const action=String(url.searchParams.get("pipeline_action")||"");
