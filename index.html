@@ -4843,6 +4843,27 @@ async function cloudFetch(path="",options={},retry=true){
   const method=String(options.method||"GET").toUpperCase();
   if(window.CloudentConfig?.readOnlyPreview&&method!=="GET")throw new Error("A prévia Neon está em modo somente leitura. As gravações ainda não foram migradas.");
   if(window.CloudentConfig?.readOnlyPreview&&method==="GET"){
+    // Account connection state and provider credentials remain authoritative in production
+    // Supabase until the Neon write/OAuth migration is validated. Only expose the two
+    // approved Instagram accounts in the Preview; retain all non-Instagram accounts.
+    let requestedResource="";
+    try{requestedResource=new URL(String(path||""),location.origin).searchParams.get("resource")||""}catch{}
+    if(requestedResource==="platform-accounts"){
+      try{
+        const liveResponse=await fetch(EDGE_URL+path,{...options,headers,cache:"no-store"});
+        if(liveResponse.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
+        let liveData=null;try{liveData=await liveResponse.json()}catch{}
+        if(liveResponse.ok&&Array.isArray(liveData)){
+          const allowedInstagramIds=new Set(["17841447116455294","17841455919963997"]);
+          return liveData.filter(account=>
+            String(account?.platform||"").toLowerCase()!=="instagram"||
+            allowedInstagramIds.has(String(account?.external_account_id||""))
+          );
+        }
+      }catch(liveAccountError){
+        console.warn("Live Instagram account state unavailable in Neon Preview; using staged account copy.",liveAccountError);
+      }
+    }
     const staging=await cloudNeonReadFallback(path,retry);
     if(staging.retry)return cloudFetch(path,options,false);
     if(staging.handled)return staging.data;
