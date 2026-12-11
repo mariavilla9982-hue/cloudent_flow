@@ -366,7 +366,7 @@ async function neonRead(req,res,config){
 
 
 async function neonWrite(req,res,config){
-  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+  const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"").trim();
   const proof=await verifyAuthSession(config,token);
   if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
   if(proof.access.role!=="admin")return send(res,403,{ok:false,error:"forbidden"});
@@ -500,7 +500,7 @@ async function testVaultCredential(provider,values){
 }
 async function neonCredentialImport(req,res,config){
   if(req.method!=="POST")return send(res,405,{ok:false,error:"method_not_allowed"});
-  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+  const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"").trim();
   const proof=await verifyAuthSession(config,token);
   if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
   if(proof.access.role!=="admin"||proof.access.user_id!==OWNER_ID)return send(res,403,{ok:false,error:"forbidden"});
@@ -539,7 +539,7 @@ async function neonCredentialImport(req,res,config){
     );
     for(const account of normalized){
       await sql.query(
-        "UPDATE public.platform_accounts SET enabled=true,config=jsonb_set(COALESCE(config,'{}'::jsonb),'{status}','\\"connected\\"'::jsonb),updated_at=now() WHERE id=$1::uuid AND external_account_id=$2",
+        "UPDATE public.platform_accounts SET enabled=true,config=jsonb_set(COALESCE(config,'{}'::jsonb),'{status}','\"connected\"'::jsonb),updated_at=now() WHERE id=$1::uuid AND external_account_id=$2",
         [account.id,account.external]
       );
     }
@@ -646,7 +646,7 @@ export default async function handler(req,res){
   if(action==="neon-session-verify"){
     if(req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
     let config;try{config=supabaseConfig()}catch{return send(res,503,{ok:false,error:"auth_configuration_missing_or_invalid"});}
-    const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").trim();
+    const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"").trim();
     const proof=await verifyAuthSession(config,token);
     if(proof.status!==200)return send(res,proof.status,{ok:false,error:proof.error});
     if(proof.access.role!=="admin"||proof.access.user_id!==OWNER_ID)return send(res,403,{ok:false,error:"forbidden"});
