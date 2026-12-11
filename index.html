@@ -4834,7 +4834,7 @@ async function cloudFetch(path="",options={},retry=true){
     const query=String(path||"").replace(/^.*?\?/,"");
     const params=new URLSearchParams(query);
     const resource=params.get("resource")||"";
-    const readable=["","platform-accounts","queue","production","face-swap","automation"];
+    const readable=["","platform-accounts","queue","production","face-swap","image-pipeline","dashboard-metrics","automation"];
     if(readable.includes(resource)){
       const target="/api/auth-recovery?action=neon-read"+(params.toString()?"&"+params.toString():"");
       const fallback=await fetch(target,{
@@ -5557,13 +5557,17 @@ function loadCalendarQueueRows(compact=false){
 }
 function calendarAccountId(a){return String(a?.id||a?.platform_account_id||"")}
 function calendarInstagramAccounts(){
-  return (platformAccounts||[]).filter(a=>String(a?.platform||"").toLowerCase()==="instagram"&&a?.enabled!==false);
+  return (platformAccounts||[]).filter(a=>String(a?.platform||"").toLowerCase()==="instagram");
+}
+function calendarAccountReady(accountId=calendarActiveAccountId){
+  return calendarInstagramAccounts().some(a=>calendarAccountId(a)===String(accountId||"")&&a.enabled===true);
 }
 function calendarEnsureAccount(){
   const accounts=calendarInstagramAccounts();
   if(!accounts.some(a=>calendarAccountId(a)===String(calendarActiveAccountId||""))){
-    if(calendarActiveAccountId){calendarActiveAccountId="";localStorage.setItem(CALENDAR_ACCOUNT_KEY,"");}
-    return "";
+    const preferred=accounts.find(a=>a.enabled===true)||accounts[0]||null;
+    calendarActiveAccountId=preferred?calendarAccountId(preferred):"";
+    localStorage.setItem(CALENDAR_ACCOUNT_KEY,calendarActiveAccountId);
   }
   return calendarActiveAccountId;
 }
@@ -5649,8 +5653,9 @@ function calendarAccountSwitcher(context="calendar"){
     const avatar=photo?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer">':'<span class="calendar-account-avatar">'+esc(label.slice(0,1).toUpperCase())+'</span>';
     const rows=calendarAllQueueRows?calendarAccountCapacity(id):null;
     const free=rows?rows.reduce((n,x)=>n+x.free,0):null;
+    const connection=a.enabled===true?"":" · reconectar";
     const action="selectCalendarAccount("+JSON.stringify(id)+","+JSON.stringify(context)+")";
-    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
+    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(free===null?'Carregando vagas…':free+' vagas · 7 dias')+connection+'</small></div></button>';
   };
   const items=accounts.filter(a=>a.config?.scale_role!=="child"||!accounts.some(parent=>parent.id===a.config?.scale_link?.mother_id)).map(a=>{
     if(a.config?.scale_role!=="mother")return chip(a);
@@ -6230,6 +6235,8 @@ function dateSlots(date,ignoreKey=null){
 function validateSchedule(date,time,ignoreKey=null){
   const mins=minutesOf(time);
   if(!Number.isFinite(mins)) return {ok:false,msg:"Horário inválido."};
+  const selectedAccount=calendarInstagramAccounts().find(a=>calendarAccountId(a)===calendarEnsureAccount());
+  if(!selectedAccount||selectedAccount.enabled!==true)return {ok:false,msg:"Esta conta precisa ser reconectada antes de receber novos agendamentos. O histórico continua visível na agenda."};
   const policyCheck=calendarPolicyValidation(calendarEnsureAccount(),date,time,dateSlots(date),ignoreKey);
   if(policyCheck)return policyCheck;
   const items=dateSlots(date,ignoreKey);
@@ -7212,7 +7219,7 @@ function calendarPage(){
   $("#calendar").innerHTML=`
     <div class="ui3-page-head calendar-head calendar-head-v2">
       <div><span class="ui3-eyebrow">PLANEJAMENTO</span><h2>Calendário de publicação</h2><p>Organize hoje e os próximos dias; datas passadas ficam só no histórico e nas métricas.</p></div>
-      <button class="btn primary" onclick="openScheduleModal()"><span>＋</span> Agendar vídeo</button>
+      <button class="btn primary" onclick="openScheduleModal()" ${calendarAccountReady()?"":"disabled title=\"Reconecte a conta selecionada para agendar\""}><span>＋</span> Agendar vídeo</button>
     </div>
 
     <div data-feed-nav></div>
@@ -9898,7 +9905,8 @@ async function openProductionScheduleModal(id,number,knownJob=null,genjutsuNode=
   const initialTime=scheduled&&scheduledAt
     ? String(scheduledAt.getHours()).padStart(2,"0")+":"+String(scheduledAt.getMinutes()).padStart(2,"0")
     : initialTimeSuggestion;
-  const noSpace=!scheduled&&(!accountId||!rows.some(x=>x.free>0));
+  const accountReady=calendarAccountReady(accountId);
+  const noSpace=!scheduled&&(!accountId||!accountReady||!rows.some(x=>x.free>0));
 
   $("#modalHost").innerHTML='<div class="modal" onclick="if(event.target===this)closeModal()"><div class="modal-box production-schedule-modal">'+
     '<div class="modal-head"><div><b>'+(genjutsuNode?'Agendar GENJUTSU V3 · '+(genjutsuNode==='148'?'24':'30')+' fps':scheduled?'Vídeo final '+number+' no calendário':'Adicionar Vídeo final '+number+' ao calendário')+'</b>'+
@@ -9920,7 +9928,7 @@ async function openProductionScheduleModal(id,number,knownJob=null,genjutsuNode=
           '<div class="field full"><label>Legenda</label><textarea id="productionScheduleCaption" placeholder="Legenda do Reel..."></textarea></div>'+
         '</div>'+
         '<p id="productionScheduleFeedback" class="muted" role="status" aria-live="polite" hidden></p>'+
-        '<div class="toolbar production-calendar-modal-actions"><button type="button" id="productionScheduleSave" class="btn primary" '+(noSpace?'disabled':'')+'>'+(!accountId?'Escolha uma conta':noSpace?'Semana sem vagas base':'＋ Adicionar ao calendário')+'</button></div>'
+        '<div class="toolbar production-calendar-modal-actions"><button type="button" id="productionScheduleSave" class="btn primary" '+(noSpace?'disabled':'')+'>'+(!accountId?'Escolha uma conta':!accountReady?'Reconectar conta':noSpace?'Semana sem vagas base':'＋ Adicionar ao calendário')+'</button></div>'
     )+
   '</div></div>';
   const modal=host.querySelector(".production-schedule-modal");
@@ -9941,6 +9949,7 @@ async function scheduleProductionResult(id,button=null,knownJob=null,genjutsuNod
   };
   const accountId=productionScheduleAccountId();
   if(!accountId){report("Escolha uma conta Instagram disponível.","err");return}
+  if(!calendarAccountReady(accountId)){report("Reconecte esta conta Instagram antes de agendar. O vídeo gerado foi preservado.","err");return}
   const day=$("#productionScheduleDay")?.value,time=$("#productionScheduleTime")?.value,caption=$("#productionScheduleCaption")?.value||"";
   if(!day||!time){report("Escolha dia e horário.","err");return}
   const capacity=productionCalendarCapacity(accountId,productionScheduleQueue()).find(x=>x.date===day);
@@ -12970,7 +12979,7 @@ async function saveProductionTrial(button){
 init();
 </script>
 <script src="/runninghub-points.js?v=2"></script>
-<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=8"></script>
+<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=9"></script>
 <script src="/genjutsu-ui.js?v=25"></script>
 <script src="/genjutsu-v3-ui.js?v=11"></script>
 <script id="cloudentMotionControlScript" src="/motion-control-production.js?v=26"></script>
