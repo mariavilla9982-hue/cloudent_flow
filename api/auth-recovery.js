@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { supabaseConfig } from "../lib/supabase-config.js";
+import { OWNER_ID, verifyOwnerAccessToken, clearOwnerDeviceCookie } from "../lib/owner-session.js";
 import nativeLogin from "../lib/native-login.js";
 import { appOrigin, sameAppOrigin } from "../lib/app-origins.js";
 
@@ -73,6 +74,16 @@ async function memberAccess(userId){
 }
 async function verifyAuthSession(config,token){
   if(!token)return {status:401,error:"invalid_session"};
+  const localOwner=verifyOwnerAccessToken(token,config.url+"/auth/v1");
+  if(localOwner===false)return {status:401,error:"invalid_session"};
+  if(localOwner){
+    if(localOwner.sub!==OWNER_ID)return {status:403,error:"forbidden"};
+    let access;
+    try{access=await memberAccess(OWNER_ID)}
+    catch{return {status:503,error:"neon_membership_unavailable"}}
+    if(!access||access.role!=="admin")return {status:403,error:"forbidden"};
+    return {status:200,access:{...access,email:"",expires_at:new Date(Number(localOwner.exp)*1000).toISOString()}};
+  }
   const claims=tokenClaims(token);
   if(!claims||claims.iss!==config.url+"/auth/v1"||!claims.sub)return {status:401,error:"invalid_session"};
   let upstream;
@@ -351,7 +362,7 @@ export default async function handler(req,res){
     if(token){
       try{await authFetch(config,"/logout",{method:"POST",token})}catch{}
     }
-    res.setHeader("Set-Cookie","cf_access=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
+    res.setHeader("Set-Cookie",["cf_access=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0","cf_owner_refresh=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",clearOwnerDeviceCookie]);
     return send(res,200,{ok:true});
   }
   if(action==="recover"){
