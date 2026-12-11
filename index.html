@@ -4845,11 +4845,24 @@ async function cloudNeonWriteFallback(path,options){
   if(!response.ok)throw new Error(responseErrorMessage(data,response.status));
   return {handled:true,data};
 }
+async function cloudNeonPipelineWriteFallback(path,options){
+  let url;try{url=new URL(String(path||""),location.origin)}catch{return {handled:false}}
+  const action=url.searchParams.get("action");
+  const method=String(options.method||"GET").toUpperCase();
+  if(!((action==="image-pipeline-priority"&&method==="PATCH")||(action==="image-pipeline-job"&&method==="DELETE")))return {handled:false};
+  const endpoint="/api/auth-recovery?action=neon-pipeline-write&pipeline_action="+encodeURIComponent(action);
+  const response=await fetch(endpoint,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+cloudSession.access_token},body:options.body||"{}",cache:"no-store"});
+  let data=null;try{data=await response.json()}catch{}
+  if(!response.ok)throw new Error(responseErrorMessage(data,response.status));
+  return {handled:true,data};
+}
 async function cloudFetch(path="",options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
   const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
   const method=String(options.method||"GET").toUpperCase();
   if(window.CloudentConfig?.readOnlyPreview&&method!=="GET"){
+    const pipelineWriteFallback=await cloudNeonPipelineWriteFallback(path,options);
+    if(pipelineWriteFallback.handled)return pipelineWriteFallback.data;
     const writeFallback=await cloudNeonWriteFallback(path,options);
     if(writeFallback.handled)return writeFallback.data;
     throw new Error("Esta operação ainda não foi migrada para o Neon; nenhuma alteração foi feita.");
