@@ -4841,6 +4841,12 @@ async function cloudFetch(path="",options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
   const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
   const method=String(options.method||"GET").toUpperCase();
+  if(window.CloudentConfig?.readOnlyPreview&&method!=="GET")throw new Error("A prévia Neon está em modo somente leitura. As gravações ainda não foram migradas.");
+  if(window.CloudentConfig?.readOnlyPreview&&method==="GET"){
+    const staging=await cloudNeonReadFallback(path,retry);
+    if(staging.retry)return cloudFetch(path,options,false);
+    if(staging.handled)return staging.data;
+  }
   let res;
   try{res=await fetch(EDGE_URL+path,{...options,headers});}
   catch(networkError){
@@ -4908,6 +4914,8 @@ async function saveR2Config(button=null){
 
 async function edgeFetch(fullUrl,options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
+  const method=String(options.method||"GET").toUpperCase();
+  if(window.CloudentConfig?.readOnlyPreview&&method!=="GET")throw new Error("A prévia Neon está em modo somente leitura. As gravações continuam protegidas no ambiente de produção.");
   const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
   const res=await fetch(fullUrl,{...options,headers});
   if(res.status===401&&retry&&await refreshCloudSession())return edgeFetch(fullUrl,options,false);
@@ -5359,6 +5367,10 @@ function focusCloudLogin(){
 }
 async function connectInstagram(platformAccountId=null,motherId=null,returnPage="settings"){
   if(!cloudSession){focusCloudLogin();return}
+  if(window.CloudentConfig?.readOnlyPreview){
+    toast("Jujuh e japinhahbr continuam conectadas na produção. A prévia Neon ainda não migrou as credenciais OAuth; a reconexão deve aguardar essa etapa.","warn");
+    return;
+  }
   const btn=$("#connectInstagramBtn");
   if(btn){btn.disabled=true;btn.textContent="Abrindo Instagram…"}
   try{
