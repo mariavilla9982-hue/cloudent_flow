@@ -4834,7 +4834,7 @@ async function cloudFetch(path="",options={},retry=true){
     const query=String(path||"").replace(/^.*?\?/,"");
     const params=new URLSearchParams(query);
     const resource=params.get("resource")||"";
-    const readable=["","platform-accounts","queue","production","face-swap","image-pipeline","dashboard-metrics","automation"];
+    const readable=["","platform-accounts","queue","production","face-swap","image-pipeline","image-pipeline-characters","image-pipeline-genjutsu-models","dashboard-metrics","automation"];
     if(readable.includes(resource)){
       const target="/api/auth-recovery?action=neon-read"+(params.toString()?"&"+params.toString():"");
       const fallback=await fetch(target,{
