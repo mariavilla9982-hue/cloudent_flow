@@ -20,14 +20,16 @@ export default async function handler(req,res){
   const action=String(new URL(req.url||"/","https://cloudent.invalid").searchParams.get("action")||"").trim();
   if(action==="app"){
     if(req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
-    try{
-      // Public shell only, just like /. API paths bypass stale PWA navigation caches.
-      // All account data still goes through authenticated backend endpoints.
-      const shell=await fetch(appOrigin(req)+"/index.html",{cache:"no-store",signal:AbortSignal.timeout(10000)});
-      if(!shell.ok)throw new Error("shell_unavailable");
-      const html=(await shell.text()).replace("<head>",'<head><script>history.replaceState(null,"","/");</script>');
-      res.statusCode=200;res.setHeader("Content-Type","text/html; charset=utf-8");res.setHeader("Cache-Control","no-store, max-age=0");return res.end(html);
-    }catch{return send(res,503,{ok:false,error:"shell_unavailable"});}
+    // Do not fetch this deployment's own index.html from inside a serverless
+    // function: preview deployments are protected and the server-side fetch
+    // does not carry the browser's Vercel share authorization. That returned
+    // Vercel's "Skip content" access page instead of the CloudentFlow shell.
+    // The browser already passed the protection gate, so return it to the
+    // same-origin root and let Vercel serve the static app directly.
+    res.statusCode=303;
+    res.setHeader("Location","/");
+    res.setHeader("Cache-Control","no-store, max-age=0");
+    return res.end();
   }
   if(["form","form-login","owner-link"].includes(action))return nativeLogin(req,res,handler);
   if(["login","logout","session","recover","password"].includes(action)&&req.method!=="POST")return send(res,405,{ok:false,error:"method_not_allowed"});
