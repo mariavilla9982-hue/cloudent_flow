@@ -1,35 +1,167 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><script src="/api/auth-config"></script><title>Recuperar acesso · CloudentFlow</title><style>body{margin:0;background:#080808;color:#eee;font:16px system-ui;display:grid;min-height:100vh;place-items:center}main{width:min(360px,85vw);padding:28px;border:1px solid #333;border-radius:18px}form{display:grid;gap:16px}input,button{box-sizing:border-box;width:100%;padding:13px;border:1px solid #444;border-radius:9px;background:#151515;color:white;font:inherit}button{background:white;color:black;cursor:pointer}button:disabled{opacity:.5}[hidden]{display:none!important}a{color:#ccc}p{line-height:1.5}#message{min-height:3em}</style></head><body><main><h1>Recuperar acesso</h1><p id="intro">Receba no seu email o link seguro para definir sua senha.</p><form id="recovery"><label>Email<input id="email" type="email" autocomplete="email" required></label><button>Enviar link de recuperação</button></form><form id="passwordForm" hidden><label>Nova senha<input id="password" type="password" autocomplete="new-password" minlength="8" required></label><label>Confirme a senha<input id="confirm" type="password" autocomplete="new-password" minlength="8" required></label><button>Salvar nova senha</button></form><p id="message" role="status"></p><a href="/">Voltar para o login</a></main><script>
-const message=document.getElementById('message'),recovery=document.getElementById('recovery'),passwordForm=document.getElementById('passwordForm');
-const params=new URLSearchParams(location.search),hashParams=new URLSearchParams(location.hash.slice(1)),vercelShare=params.get('_vercel_share')||'';
-let neonToken=params.get('token')||'';
-history.replaceState(null,'',location.pathname);
-if(neonToken){
-  recovery.hidden=true;passwordForm.hidden=false;
-  document.getElementById('intro').textContent='Defina sua nova senha para acessar o CloudentFlow.';
-}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<script src="/api/auth-config"></script>
+<title>Recuperar acesso · CloudentFlow</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080808;color:#eee;font:16px system-ui;display:grid;min-height:100vh;place-items:center;padding:20px}
+main{width:min(420px,92vw);padding:28px;border:1px solid #333;border-radius:18px;background:#0c0c0c}
+h1{font-size:24px;margin:0 0 10px}
+p{line-height:1.5;color:#bbb}
+form{display:grid;gap:15px}
+label{display:grid;gap:7px;font-size:14px}
+input,button{width:100%;padding:13px;border:1px solid #444;border-radius:9px;background:#151515;color:white;font:inherit}
+input:focus{outline:2px solid #777;outline-offset:1px}
+input[readonly]{color:#aeb4bf}
+button{background:white;color:black;cursor:pointer;font-weight:700}
+button:disabled{opacity:.5;cursor:wait}
+[hidden]{display:none!important}
+a{color:#ddd}
+#message{min-height:3em;font-size:14px}
+.step{padding:12px;border:1px solid #292929;border-radius:10px;background:#101010;margin:14px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Recuperar acesso</h1>
+  <p id="intro">Vamos confirmar seu e-mail e permitir que você defina uma nova senha.</p>
 
-async function request(action,body,authToken=''){
-  const r=await fetch('/api/auth-recovery?action='+action,{method:'POST',headers:{'Content-Type':'application/json',...(authToken?{Authorization:'Bearer '+authToken}:{})},body:JSON.stringify(body),cache:'no-store'});
-  const data=await r.json().catch(()=>({}));
-  if(!r.ok||data.ok===false)throw new Error(action==='recover'?'Se o email estiver cadastrado, você receberá instruções. Confira também o spam.':action==='password'?'O link expirou ou não foi possível salvar a senha. Solicite outra recuperação.':'Não foi possível concluir. Tente novamente em instantes.');
+  <form id="recovery">
+    <label>E-mail
+      <input id="email" type="email" autocomplete="email" required>
+    </label>
+    <button type="submit">Enviar código de verificação</button>
+  </form>
+
+  <form id="verificationForm" hidden>
+    <label>Código enviado ao seu e-mail
+      <input id="verificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{6,8}" required>
+    </label>
+    <button type="submit">Confirmar e-mail</button>
+  </form>
+
+  <form id="passwordForm" hidden>
+    <label>Código para criar a senha
+      <input id="resetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{6,8}" required>
+    </label>
+    <label>Nova senha
+      <input id="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+    </label>
+    <label>Confirme a nova senha
+      <input id="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+    </label>
+    <button type="submit">Salvar nova senha</button>
+  </form>
+
+  <p id="message" role="status" aria-live="polite"></p>
+  <a href="/">Voltar para o login</a>
+</main>
+<script>
+const message=document.getElementById("message");
+const recovery=document.getElementById("recovery");
+const verificationForm=document.getElementById("verificationForm");
+const passwordForm=document.getElementById("passwordForm");
+const emailInput=document.getElementById("email");
+const intro=document.getElementById("intro");
+const params=new URLSearchParams(location.search);
+let email="";
+let neonToken=params.get("token")||"";
+history.replaceState(null,"",location.pathname);
+
+async function request(action,body){
+  const response=await fetch("/api/auth-recovery?action="+action,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(body),
+    cache:"no-store"
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data.ok===false){
+    const error=data.error||"request_failed";
+    const messages={
+      too_many_attempts:"Muitas tentativas. Aguarde um minuto e solicite outro código.",
+      invalid_or_expired_code:"Código incorreto ou expirado. Solicite um novo código.",
+      verification_email_unavailable:"Não foi possível enviar o código. Tente novamente.",
+      password_reset_email_unavailable:"Não foi possível enviar o código de senha. Tente novamente.",
+      neon_auth_unavailable:"O serviço de autenticação está indisponível. Tente novamente.",
+      origin_not_allowed:"Abra esta página pelo link oficial do CloudentFlow."
+    };
+    throw new Error(messages[error]||"Não foi possível concluir. Confira os dados e tente novamente.");
+  }
   return data;
 }
-recovery.onsubmit=async e=>{
-  e.preventDefault();const b=recovery.querySelector('button');b.disabled=true;
-  try{await request('recover',{email:document.getElementById('email').value,shareToken:vercelShare});message.textContent='Se a conta existir, você receberá um link seguro por email. Confira também o spam.'}
-  catch(e){message.textContent=e.message}
-  finally{b.disabled=false}
-};
-passwordForm.onsubmit=async e=>{
-  e.preventDefault();const b=passwordForm.querySelector('button'),password=document.getElementById('password').value;
-  if(password!==document.getElementById('confirm').value){message.textContent='As senhas precisam ser iguais.';return}
-  b.disabled=true;
+
+recovery.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const button=recovery.querySelector("button");
+  email=emailInput.value.trim().toLowerCase();
+  button.disabled=true;
   try{
-    if(neonToken)await request('password',{password,token:neonToken});
-    else throw new Error('Link expirado. Solicite uma nova recuperação.');
-    neonToken='';passwordForm.reset();passwordForm.hidden=true;
-    message.textContent='Senha definida. Volte para o login e entre com sua nova senha.';
-  }catch(e){message.textContent=e.message}
-  finally{b.disabled=false}
-};
-</script></body></html>
+    await request("otp-send-verification",{email});
+    emailInput.readOnly=true;
+    recovery.hidden=true;
+    verificationForm.hidden=false;
+    message.textContent="Enviamos um código para confirmar que este e-mail é seu. Confira a caixa de entrada e o spam.";
+    document.getElementById("verificationCode").focus();
+  }catch(error){message.textContent=error.message}
+  finally{button.disabled=false}
+});
+
+verificationForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const button=verificationForm.querySelector("button");
+  const otp=document.getElementById("verificationCode").value.trim();
+  button.disabled=true;
+  try{
+    await request("otp-verify-email",{email,otp});
+    await request("otp-send-password-reset",{email});
+    verificationForm.hidden=true;
+    passwordForm.hidden=false;
+    intro.textContent="E-mail confirmado. Agora escolha sua nova senha.";
+    message.textContent="Enviamos um segundo código para autorizar a criação da senha.";
+    document.getElementById("resetCode").focus();
+  }catch(error){message.textContent=error.message}
+  finally{button.disabled=false}
+});
+
+passwordForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const button=passwordForm.querySelector("button");
+  const password=document.getElementById("password").value;
+  const confirm=document.getElementById("confirm").value;
+  if(password!==confirm){message.textContent="As senhas precisam ser iguais.";return}
+  button.disabled=true;
+  try{
+    if(neonToken){
+      await request("password",{password,token:neonToken});
+    }else{
+      await request("otp-reset-password",{
+        email,
+        otp:document.getElementById("resetCode").value.trim(),
+        password
+      });
+    }
+    neonToken="";
+    passwordForm.reset();
+    passwordForm.hidden=true;
+    intro.textContent="Acesso recuperado.";
+    message.textContent="Sua senha foi definida. Volte ao login e entre com ela.";
+  }catch(error){message.textContent=error.message}
+  finally{button.disabled=false}
+});
+
+if(neonToken){
+  recovery.hidden=true;
+  verificationForm.hidden=true;
+  passwordForm.hidden=false;
+  document.getElementById("resetCode").closest("label").hidden=true;
+  document.getElementById("resetCode").required=false;
+  intro.textContent="Defina sua nova senha usando o link de recuperação.";
+}
+</script>
+</body>
+</html>
