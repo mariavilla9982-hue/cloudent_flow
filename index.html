@@ -5535,14 +5535,18 @@ function loadCalendarQueueRows(compact=false){
 }
 function calendarAccountId(a){return String(a?.id||a?.platform_account_id||"")}
 function calendarInstagramAccounts(){
-  return (platformAccounts||[]).filter(a=>String(a?.platform||"").toLowerCase()==="instagram"&&a?.enabled!==false);
+  const allowed=new Set(["jujuhmartinss","japinhahbr"]);
+  return (platformAccounts||[]).filter(a=>
+    String(a?.platform||"").toLowerCase()==="instagram"&&
+    allowed.has(String(a?.account_label||a?.username||"").replace(/^@/,"").toLowerCase())
+  );
 }
 function calendarEnsureAccount(){
   const accounts=calendarInstagramAccounts();
-  if(!accounts.some(a=>calendarAccountId(a)===String(calendarActiveAccountId||""))){
-    if(calendarActiveAccountId){calendarActiveAccountId="";localStorage.setItem(CALENDAR_ACCOUNT_KEY,"");}
-    return "";
-  }
+  if(!accounts.length)return "";
+  if(accounts.some(a=>calendarAccountId(a)===String(calendarActiveAccountId||"")))return calendarActiveAccountId;
+  calendarActiveAccountId=calendarAccountId(accounts[0]);
+  localStorage.setItem(CALENDAR_ACCOUNT_KEY,calendarActiveAccountId);
   return calendarActiveAccountId;
 }
 // Locked account calendars use the same policy returned by the server/database.
@@ -5605,6 +5609,7 @@ function calendarAccountCapacity(accountId,dates=weekDates(),queueRows=null){
   });
 }
 function calendarReconnectButton(){
+  if(NEON_BACKEND)return "";
   const id=calendarEnsureAccount();
   const account=calendarInstagramAccounts().find(a=>calendarAccountId(a)===id);
   if(!account)return "";
@@ -5628,7 +5633,7 @@ function calendarAccountSwitcher(context="calendar"){
     const rows=calendarAllQueueRows?calendarAccountCapacity(id):null;
     const free=rows?rows.reduce((n,x)=>n+x.free,0):null;
     const action="selectCalendarAccount("+JSON.stringify(id)+","+JSON.stringify(context)+")";
-    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
+    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(a.enabled===false?'Conta desconectada':free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
   };
   const items=accounts.filter(a=>a.config?.scale_role!=="child"||!accounts.some(parent=>parent.id===a.config?.scale_link?.mother_id)).map(a=>{
     if(a.config?.scale_role!=="mother")return chip(a);
