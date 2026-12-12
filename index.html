@@ -4792,10 +4792,13 @@ async function initCloud(verifiedLogin=null){
   if(!backendOnline)return;
 
   if(NEON_BACKEND){
+    const neonInitialPage=currentPage;
     await withTimeout(loadPlatformAccounts(),6000,"contas").catch(error=>console.warn("Contas Neon indisponíveis:",error));
     await Promise.allSettled([
       withTimeout(syncFromBackend(),9000,"Agenda Neon")
     ]);
+    nav();
+    showPage(neonInitialPage);
     return;
   }
 
