@@ -1,0 +1,682 @@
+import { neon } from "@neondatabase/serverless";
+import { neonSession } from "../lib/neon-auth.js";
+
+const json = (res, status, body) => {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.end(JSON.stringify(body));
+};
+
+const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const workspaceId = () => String(process.env.CF_NEON_ADMIN_WORKSPACE_ID || "").trim();
+
+function parseBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") {
+    try { return JSON.parse(req.body); } catch { return {}; }
+  }
+  return {};
+}
+
+function safeIntegrationConfig(raw = {}) {
+  return {
+    workflowId: String(raw.workflowId || ""),
+    videoNodeId: String(raw.videoNodeId || ""),
+    videoFieldName: String(raw.videoFieldName || "video"),
+    frameNodeId: String(raw.frameNodeId || ""),
+    frameFieldName: String(raw.frameFieldName || "image"),
+    concurrency: Math.max(1, Math.min(10, Number(raw.concurrency || 1))),
+    apiKeyConfigured: raw.apiKeyConfigured === true && !!raw.apiKeyCipher && !!raw.apiKeyIv,
+    reconnectRequired: raw.apiKeyConfigured === false || !raw.apiKeyCipher || !raw.apiKeyIv,
+    faceSwapEnabled: raw.faceSwapEnabled !== false,
+    faceSwapWorkflowId: String(raw.faceSwapWorkflowId || ""),
+    faceSwapCharacterNodeId: String(raw.faceSwapCharacterNodeId || ""),
+    faceSwapReferenceNodeId: String(raw.faceSwapReferenceNodeId || ""),
+    faceSwapOutputNodeId: String(raw.faceSwapOutputNodeId || "")
+  };
+}
+
+function safePipelineMeta(meta = {}) {
+  const out = { ...meta };
+  delete out.manual_prompt;
+  delete out.reused_inputs;
+  delete out.fixed_model;
+  if (out.genjutsu_prompt && typeof out.genjutsu_prompt === "object") {
+    const p = out.genjutsu_prompt;
+    out.genjutsu_prompt = {
+      status: p.status || null,
+      source: p.source || null,
+      usage: p.usage || null,
+      retryAt: p.retryAt || null,
+      interactionId: p.interactionId || null,
+      verifiedProviderFinishReason: p.verifiedProviderFinishReason || null
+    };
+  }
+  return out;
+}
+
+async function loadQueue(db, url) {
+  const from = String(url.searchParams.get("from") || "").trim();
+  const compact = url.searchParams.get("compact") === "1";
+  let rows;
+  if (from && !Number.isNaN(Date.parse(from))) {
+    rows = await db`
+      select s.id, s.created_at, s.video_id, s.trial_video_id, s.scheduled_at, s.status,
+             s.smart_mode, s.smart_strategy, s.smart_strategy_locked, s.platform,
+             s.platform_account_id, s.published_at, s.instagram_media_id,
+             s.last_error, s.attempt_count, s.instagram_calendar_caption,
+             s.instagram_scale_caption,
+             jsonb_build_object(
+               'id', v.id,
+               'file_name', v.file_name,
+               'caption', coalesce(s.instagram_calendar_caption, s.instagram_scale_caption, v.caption, ''),
+               'storage_path', v.storage_path,
+               'storage_provider', v.storage_provider,
+               'thumbnail_storage_path', v.thumbnail_storage_path,
+               'size_bytes', v.size_bytes,
+               'mime_type', v.mime_type,
+               'platform', v.platform,
+               'duration_seconds', v.duration_seconds,
+               'cover_offset_ms', v.cover_offset_ms,
+               'cover_strategy', v.cover_strategy
+             ) as videos
+        from public.schedules s
+        left join public.videos v on v.id = s.video_id
+       where s.status <> 'cancelled' and s.scheduled_at >= ${new Date(from).toISOString()}
+       order by s.scheduled_at asc
+       limit 2000
+    `;
+  } else {
+    rows = await db`
+      select s.id, s.created_at, s.video_id, s.trial_video_id, s.scheduled_at, s.status,
+             s.smart_mode, s.smart_strategy, s.smart_strategy_locked, s.platform,
+             s.platform_account_id, s.published_at, s.instagram_media_id,
+             s.last_error, s.attempt_count, s.instagram_calendar_caption,
+             s.instagram_scale_caption,
+             jsonb_build_object(
+               'id', v.id,
+               'file_name', v.file_name,
+               'caption', coalesce(s.instagram_calendar_caption, s.instagram_scale_caption, v.caption, ''),
+               'storage_path', v.storage_path,
+               'storage_provider', v.storage_provider,
+               'thumbnail_storage_path', v.thumbnail_storage_path,
+               'size_bytes', v.size_bytes,
+               'mime_type', v.mime_type,
+               'platform', v.platform,
+               'duration_seconds', v.duration_seconds,
+               'cover_offset_ms', v.cover_offset_ms,
+               'cover_strategy', v.cover_strategy
+             ) as videos
+        from public.schedules s
+        left join public.videos v on v.id = s.video_id
+       where s.status <> 'cancelled'
+       order by s.scheduled_at asc
+       limit 2000
+    `;
+  }
+  const mapped = rows.map((row) => ({
+    ...row,
+    videos: row.videos?.id ? row.videos : null,
+    pretrial: null,
+    calendar_metrics: null
+  }));
+  if (compact) {
+    return mapped.map((row) => ({
+      id: row.id,
+      created_at: row.created_at,
+      video_id: row.video_id,
+      trial_video_id: row.trial_video_id,
+      scheduled_at: row.scheduled_at,
+      status: row.status,
+      smart_mode: row.smart_mode,
+      smart_strategy: row.smart_strategy,
+      smart_strategy_locked: row.smart_strategy_locked,
+      platform: row.platform,
+      platform_account_id: row.platform_account_id,
+      published_at: row.published_at,
+      videos: row.videos ? { id: row.videos.id, file_name: row.videos.file_name } : null
+    }));
+  }
+  return mapped;
+}
+
+async function loadAccounts(db) {
+  const workspace = workspaceId();
+  return db`
+    select id, platform, external_account_id, account_label, enabled, created_at, updated_at,
+           jsonb_build_object(
+             'status', config->>'status',
+             'api_mode', config->>'api_mode',
+             'account_type', config->>'account_type',
+             'username', config->>'username',
+             'instagram_user_id', config->>'instagram_user_id',
+             'profile_picture_url', config->>'profile_picture_url',
+             'calendar_policy', coalesce(config->'calendar_policy', 'null'::jsonb)
+           ) as config
+      from public.platform_accounts
+     where platform = 'instagram'
+       and workspace_id = ${workspace}::uuid
+     order by created_at asc
+  `;
+}
+
+async function loadWorker(db, workerName) {
+  const rows = await db`
+    select worker_name, last_heartbeat, last_success_at, last_error, last_jobs, updated_at
+      from public.worker_runtime
+     where worker_name = ${workerName}
+     limit 1
+  `;
+  const worker = rows[0] || null;
+  if (!worker) return null;
+  return {
+    ...worker,
+    online: !!worker.last_heartbeat && Date.parse(worker.last_heartbeat) > Date.now() - 180000
+  };
+}
+
+async function loadProduction(db, userId) {
+  const [jobs, integration, worker, waitingImages] = await Promise.all([
+    db`
+      select id, storage_provider, original_file_name, original_mime_type, original_size_bytes,
+             frame_file_name, frame_mime_type, frame_size_bytes, status, progress,
+             runninghub_task_id, runninghub_video_file, runninghub_frame_file,
+             result_url, result_storage_path, result_video_id, attempt_count, max_attempts,
+             started_at, completed_at, last_error, meta, created_at, updated_at,
+             credits_used, credits_before, credits_after, runninghub_cost_money,
+             runninghub_third_party_cost_money, runninghub_runtime_seconds, hidden_at,
+             queue_priority_at
+        from public.production_jobs
+       where user_id = ${userId}::uuid and hidden_at is null
+       order by created_at desc
+       limit 100
+    `,
+    db`select enabled, account_label, config, last_verified_at, updated_at from public.integrations where provider='runninghub' limit 1`,
+    loadWorker(db, "production"),
+    db`select count(*)::int as n from public.face_swap_jobs where user_id=${userId}::uuid and hidden_at is null and meta->>'pipeline_version'='2' and status in ('waiting','uploading','queued','running')`
+  ]);
+  const cfg = safeIntegrationConfig(integration[0]?.config || {});
+  return {
+    jobs: jobs.map((job) => ({
+      ...job,
+      meta: safePipelineMeta(job.meta || {})
+    })),
+    imagePipelineQueue: { active: Number(waitingImages[0]?.n || 0) },
+    integration: {
+      enabled: !!integration[0]?.enabled && cfg.apiKeyConfigured,
+      account_label: integration[0]?.account_label || "RunningHub",
+      config: {
+        workflowId: cfg.workflowId,
+        videoNodeId: cfg.videoNodeId,
+        videoFieldName: cfg.videoFieldName,
+        frameNodeId: cfg.frameNodeId,
+        frameFieldName: cfg.frameFieldName,
+        concurrency: cfg.concurrency,
+        apiKeyConfigured: cfg.apiKeyConfigured,
+        reconnectRequired: cfg.reconnectRequired
+      }
+    },
+    worker
+  };
+}
+
+async function loadFaceSwap(db, userId) {
+  const [jobs, integration, worker, activeFace, activeProduction, waitingProduction] = await Promise.all([
+    db`
+      select id, storage_provider, original_file_name, original_mime_type, original_size_bytes,
+             frame_storage_path, frame_file_name, frame_mime_type, frame_size_bytes,
+             status, progress, auto_send, runninghub_task_id, runninghub_frame_file,
+             result_url, result_storage_path, result_file_name, result_mime_type,
+             result_size_bytes, production_job_id, attempt_count, max_attempts,
+             started_at, completed_at, last_error, meta, created_at, updated_at,
+             credits_before, credits_after, credits_used, runninghub_cost_money,
+             runninghub_third_party_cost_money, runninghub_runtime_seconds
+        from public.face_swap_jobs
+       where user_id = ${userId}::uuid and hidden_at is null
+       order by created_at desc
+       limit 100
+    `,
+    db`select enabled, config, last_verified_at, updated_at from public.integrations where provider='runninghub' limit 1`,
+    loadWorker(db, "production"),
+    db`select count(*)::int as n from public.face_swap_jobs where user_id=${userId}::uuid and status in ('uploading','queued','running') and hidden_at is null`,
+    db`select count(*)::int as n from public.production_jobs where user_id=${userId}::uuid and status in ('uploading','queued','running') and hidden_at is null`,
+    db`select count(*)::int as n from public.production_jobs where user_id=${userId}::uuid and status in ('waiting','motion_waiting') and hidden_at is null`
+  ]);
+  const cfg = integration[0]?.config || {};
+  const safeCfg = safeIntegrationConfig(cfg);
+  const enabled = !!integration[0]?.enabled && safeCfg.apiKeyConfigured;
+  return {
+    jobs: jobs.map((job) => ({ ...job, meta: safePipelineMeta(job.meta || {}) })),
+    runninghub: {
+      concurrency: safeCfg.concurrency,
+      face_swap_active: Number(activeFace[0]?.n || 0),
+      production_active: Number(activeProduction[0]?.n || 0),
+      total_active: Number(activeFace[0]?.n || 0) + Number(activeProduction[0]?.n || 0),
+      production_waiting: Number(waitingProduction[0]?.n || 0)
+    },
+    workflow: {
+      enabled: enabled && safeCfg.faceSwapEnabled,
+      configured: safeCfg.apiKeyConfigured && !!safeCfg.faceSwapWorkflowId &&
+        !!safeCfg.faceSwapReferenceNodeId && !!safeCfg.faceSwapOutputNodeId,
+      workflow_id: safeCfg.faceSwapWorkflowId,
+      character_node_id: safeCfg.faceSwapCharacterNodeId || "23",
+      reference_node_id: safeCfg.faceSwapReferenceNodeId || "17",
+      output_node_id: safeCfg.faceSwapOutputNodeId || "240",
+      fixed_character: true,
+      character: null,
+      character_presets: {}
+    },
+    worker
+  };
+}
+
+async function loadImagePipeline(db, userId, genjutsuOnly) {
+  const rows = genjutsuOnly
+    ? await db`
+      select f.*, p.id as child_id, p.status as child_status, p.progress as child_progress,
+             p.result_video_id as child_result_video_id, p.last_error as child_last_error,
+             p.runninghub_task_id as child_runninghub_task_id, p.meta as child_meta,
+             p.started_at as child_started_at, p.completed_at as child_completed_at,
+             p.updated_at as child_updated_at, p.queue_priority_at as child_queue_priority_at,
+             p.hidden_at as child_hidden_at
+        from public.face_swap_jobs f
+        left join public.production_jobs p on p.id=f.production_job_id and p.user_id=f.user_id
+       where f.user_id=${userId}::uuid and f.hidden_at is null
+         and f.meta->>'pipeline_version'='2'
+         and f.meta->'video_workflow'->>'key'='genjutsu'
+       order by f.created_at desc limit 100
+    `
+    : await db`
+      select f.*, p.id as child_id, p.status as child_status, p.progress as child_progress,
+             p.result_video_id as child_result_video_id, p.last_error as child_last_error,
+             p.runninghub_task_id as child_runninghub_task_id, p.meta as child_meta,
+             p.started_at as child_started_at, p.completed_at as child_completed_at,
+             p.updated_at as child_updated_at, p.queue_priority_at as child_queue_priority_at,
+             p.hidden_at as child_hidden_at
+        from public.face_swap_jobs f
+        left join public.production_jobs p on p.id=f.production_job_id and p.user_id=f.user_id
+       where f.user_id=${userId}::uuid and f.hidden_at is null
+         and f.meta->>'pipeline_version'='2'
+       order by f.created_at desc limit 100
+    `;
+  return {
+    jobs: rows.map((row) => {
+      const {
+        child_id, child_status, child_progress, child_result_video_id, child_last_error,
+        child_runninghub_task_id, child_meta, child_started_at, child_completed_at,
+        child_updated_at, child_queue_priority_at, child_hidden_at, ...job
+      } = row;
+      const meta = safePipelineMeta(job.meta || {});
+      let production = null;
+      if (child_id) {
+        const pm = safePipelineMeta(child_meta || {});
+        production = {
+          id: child_id, status: child_status, progress: child_progress,
+          result_video_id: child_result_video_id, last_error: child_last_error,
+          runninghub_task_id: child_runninghub_task_id, meta: pm, hidden_at: child_hidden_at,
+          started_at: child_started_at, completed_at: child_completed_at, updated_at: child_updated_at,
+          queue_priority_at: child_queue_priority_at, scheduled: !!pm.scheduled,
+          schedule_id: pm.schedule_id || null, scheduled_at: pm.scheduled_at || null,
+          character_id: pm.character_id || meta.character_id || null
+        };
+        if (pm.workflow_key === "genjutsu") {
+          const prompt = pm.genjutsu_prompt || {};
+          const canRetryPrompt = !pm.pipeline_dispatch_intent &&
+            (prompt.status !== "generating" || !!prompt.interactionId);
+          production.execution_confirmed = !!child_started_at && !!child_runninghub_task_id &&
+            String(pm.provider_status_task_id || "") === String(child_runninghub_task_id || "");
+          production.genjutsu = {
+            display: pm.status_label || null,
+            phase: prompt.status || null,
+            promptSource: prompt.source === "manual" ? "manual" : prompt.status ? "automatic" : null,
+            retryAt: prompt.retryAt || null,
+            providerStatus: pm.provider_status || null,
+            providerPending: !!pm.provider_task_pending,
+            stopRequested: !!child_runninghub_task_id && String(pm.genjutsu_stop_requested_task_id || "") === String(child_runninghub_task_id),
+            canRetry: child_status === "failed" && !pm.pipeline_dispatch_uncertain &&
+              !child_result_video_id && (child_runninghub_task_id ? pm.provider_status === "FAILED" : canRetryPrompt)
+          };
+        }
+      }
+      return {
+        ...job,
+        meta,
+        media: {
+          original: !!job.original_storage_path,
+          frame: !!job.frame_storage_path,
+          reuseOriginal: false,
+          reuseFrame: false
+        },
+        production
+      };
+    }).filter((j) => !j.hidden_at && !j.production?.hidden_at)
+  };
+}
+
+async function requireInstagramAccount(db, id) {
+  const rows = await db`
+    select id, enabled, platform, workspace_id
+      from public.platform_accounts
+     where id=${id}::uuid and platform='instagram'
+     limit 1
+  `;
+  const account = rows[0];
+  if (!account) return { error: "instagram_account_not_found", status: 404 };
+  if (account.workspace_id !== workspaceId()) return { error: "instagram_account_workspace_mismatch", status: 403 };
+  if (!account.enabled) return { error: "instagram_account_not_connected", status: 409 };
+  return { account };
+}
+
+async function scheduleProductionResult(db, userId, body) {
+  const id = String(body.id || "");
+  const scheduledAt = String(body.scheduled_at || "");
+  const accountId = String(body.platform_account_id || "");
+  if (!idPattern.test(id)) return { status: 400, body: { ok: false, error: "production_job_id_invalid" } };
+  if (!accountId || !idPattern.test(accountId)) return { status: 400, body: { ok: false, error: "instagram_account_id_invalid" } };
+  if (!scheduledAt || Number.isNaN(Date.parse(scheduledAt))) return { status: 400, body: { ok: false, error: "scheduled_at_invalid" } };
+  if (Date.parse(scheduledAt) <= Date.now()) return { status: 400, body: { ok: false, error: "scheduled_at_must_be_future" } };
+  const accountCheck = await requireInstagramAccount(db, accountId);
+  if (accountCheck.error) return { status: accountCheck.status, body: { ok: false, error: accountCheck.error } };
+  const jobs = await db`
+    select id, status, result_video_id, meta
+      from public.production_jobs
+     where id=${id}::uuid and user_id=${userId}::uuid and hidden_at is null
+     limit 1
+  `;
+  const job = jobs[0];
+  if (!job) return { status: 404, body: { ok: false, error: "production_job_not_found" } };
+  if (job.status !== "ready" || !job.result_video_id) return { status: 409, body: { ok: false, error: "production_job_not_ready" } };
+  if (job.meta?.workflow_key === "genjutsu" && job.meta?.workflow_id === "2124648844280733698") {
+    const resultRows = await db`
+      select public.schedule_genjutsu_result(
+        ${id}::uuid, ${userId}::uuid, ${accountId}::uuid,
+        ${new Date(scheduledAt).toISOString()}::timestamptz, ${String(body.caption || "")}
+      ) as result
+    `;
+    const result = resultRows[0]?.result || {};
+    return { status: Number(result.status || (result.ok ? 200 : 409)), body: result };
+  }
+  const existing = await db`
+    select id, scheduled_at, status from public.schedules
+     where video_id=${job.result_video_id}::uuid and status <> 'cancelled'
+     order by created_at asc limit 1
+  `;
+  if (existing[0]) return { status: 409, body: { error: "production_already_scheduled", schedule: existing[0] } };
+  await db`
+    update public.videos
+       set caption=${String(body.caption || "")}, status='scheduled',
+           platform='instagram', platform_account_id=${accountId}::uuid
+     where id=${job.result_video_id}::uuid
+  `;
+  const inserted = await db`
+    insert into public.schedules(
+      video_id, scheduled_at, status, smart_mode, smart_strategy,
+      smart_strategy_locked, platform, platform_account_id
+    ) values (
+      ${job.result_video_id}::uuid, ${new Date(scheduledAt).toISOString()}::timestamptz,
+      'scheduled', ${body.smart_mode === "auto" ? "auto" : "manual"},
+      ${["stable","tested","test","strong","manual"].includes(body.smart_strategy) ? body.smart_strategy : "manual"},
+      ${body.smart_mode !== "auto"}, 'instagram', ${accountId}::uuid
+    ) returning *
+  `;
+  const schedule = inserted[0];
+  await db`
+    insert into public.job_queue(job_type, platform, platform_account_id, schedule_id, run_at, payload)
+    values ('publish_reel','instagram',${accountId}::uuid,${schedule.id}::uuid,
+            ${new Date(scheduledAt).toISOString()}::timestamptz,
+            jsonb_build_object('schedule_id',${schedule.id}::text,'production_job_id',${id}))
+  `;
+  await db`
+    update public.production_jobs
+       set meta=meta || jsonb_build_object(
+             'scheduled',true,'schedule_id',${schedule.id}::text,
+             'scheduled_at',${new Date(scheduledAt).toISOString()},
+             'platform_account_id',${accountId}
+           ),
+           hidden_at=now(), updated_at=now()
+     where id=${id}::uuid and user_id=${userId}::uuid
+  `;
+  return { status: 200, body: { ok: true, schedule } };
+}
+
+async function unscheduleProductionResult(db, userId, body) {
+  const id = String(body.id || "");
+  if (!idPattern.test(id)) return { status: 400, body: { ok: false, error: "production_job_id_invalid" } };
+  const rows = await db`
+    select id, status, result_video_id, meta from public.production_jobs
+     where id=${id}::uuid and user_id=${userId}::uuid limit 1
+  `;
+  const job = rows[0];
+  if (!job || !job.result_video_id) return { status: 404, body: { ok: false, error: "production_job_not_found" } };
+  const scheduleId = String(body.schedule_id || job.meta?.schedule_id || "");
+  let schedules = [];
+  if (idPattern.test(scheduleId)) {
+    schedules = await db`
+      select id, video_id, status from public.schedules
+       where id=${scheduleId}::uuid and video_id=${job.result_video_id}::uuid limit 1
+    `;
+  }
+  if (!schedules[0]) {
+    schedules = await db`
+      select id, video_id, status from public.schedules
+       where (video_id=${job.result_video_id}::uuid or trial_video_id=${job.result_video_id}::uuid)
+         and status <> 'cancelled'
+       order by created_at desc limit 1
+    `;
+  }
+  const schedule = schedules[0];
+  if (!schedule) {
+    await db`update public.videos set status='ready',updated_at=now() where id=${job.result_video_id}::uuid`;
+    await db`
+      update public.production_jobs set
+        meta=meta || '{"scheduled":false,"schedule_id":null,"scheduled_at":null}'::jsonb,
+        hidden_at=null,updated_at=now()
+       where id=${id}::uuid and user_id=${userId}::uuid
+    `;
+    return { status: 200, body: { ok: true, already_removed: true } };
+  }
+  if (["processing","published"].includes(String(schedule.status))) {
+    return { status: 409, body: { ok: false, error: "production_schedule_already_publishing" } };
+  }
+  await db`update public.job_queue set status='cancelled',locked_at=null,locked_by=null,updated_at=now() where schedule_id=${schedule.id}::uuid and status in ('pending','failed')`;
+  await db`delete from public.reel_test_publications where linked_schedule_id=${schedule.id}::uuid and status <> 'published'`;
+  await db`update public.schedules set status='cancelled',updated_at=now() where id=${schedule.id}::uuid and status <> 'published'`;
+  await db`update public.videos set status='ready',updated_at=now() where id=${job.result_video_id}::uuid`;
+  await db`
+    update public.production_jobs set
+      meta=meta || '{"scheduled":false,"schedule_id":null,"scheduled_at":null}'::jsonb,
+      hidden_at=null,updated_at=now()
+     where id=${id}::uuid and user_id=${userId}::uuid
+  `;
+  return { status: 200, body: { ok: true, schedule_id: schedule.id } };
+}
+
+export default async function handler(req, res) {
+  if (req.method === "OPTIONS") { res.statusCode = 204; res.end(); return; }
+  const session = await neonSession(req);
+  if (!session.ok || session.access?.role !== "admin" || session.access?.user_id !== String(process.env.CF_NEON_ADMIN_LEGACY_USER_ID || "")) {
+    return json(res, session.status === 403 ? 403 : 401, { ok: false, error: "neon_session_required" });
+  }
+  const connection = String(process.env.CF_NEON_APP_DATABASE_URL || "").trim();
+  if (!connection) return json(res, 503, { ok: false, error: "neon_core_database_not_configured" });
+  const db = neon(connection);
+  const userId = String(session.access.user_id);
+  const url = new URL(req.url || "/", "https://cloudent.invalid");
+  const resource = String(url.searchParams.get("resource") || "");
+  const action = String(url.searchParams.get("action") || "");
+
+  try {
+    if (req.method === "GET" && resource === "queue") {
+      return json(res, 200, await loadQueue(db, url));
+    }
+    if (req.method === "GET" && resource === "platform-accounts") {
+      return json(res, 200, await loadAccounts(db));
+    }
+    if (req.method === "GET" && resource === "production") {
+      return json(res, 200, await loadProduction(db, userId));
+    }
+    if (req.method === "GET" && resource === "runninghub-status") {
+      const rows = await db`select enabled, config from public.integrations where provider='runninghub' limit 1`;
+      const config = safeIntegrationConfig(rows[0]?.config || {});
+      return json(res, 200, {
+        enabled: !!rows[0]?.enabled && config.apiKeyConfigured,
+        apiKeyConfigured: config.apiKeyConfigured,
+        reconnectRequired: config.reconnectRequired,
+        activeTasks: 0,
+        concurrency: config.concurrency
+      });
+    }
+    if (req.method === "GET" && resource === "face-swap") {
+      return json(res, 200, await loadFaceSwap(db, userId));
+    }
+    if (req.method === "GET" && resource === "image-pipeline") {
+      return json(res, 200, await loadImagePipeline(db, userId, url.searchParams.get("workflow") === "genjutsu"));
+    }
+    if (req.method === "GET" && resource === "image-pipeline-characters") {
+      return json(res, 200, { characters: [] });
+    }
+    if (req.method === "GET" && resource === "image-pipeline-genjutsu-models") {
+      return json(res, 200, { models: [] });
+    }
+    if (req.method === "GET" && resource === "image-pipeline-prompt") {
+      const id = String(url.searchParams.get("id") || "");
+      if (!idPattern.test(id)) return json(res, 400, { error: "job_id_invalid" });
+      const rows = await db`
+        select f.id, f.production_job_id, f.meta
+          from public.face_swap_jobs f
+         where f.id=${id}::uuid and f.user_id=${userId}::uuid
+           and f.meta->'video_workflow'->>'key'='genjutsu'
+         limit 1
+      `;
+      const job = rows[0];
+      if (!job) return json(res, 404, { error: "job_not_found" });
+      const productionId = job.production_job_id || job.id;
+      const child = await db`
+        select meta from public.production_jobs
+         where id=${productionId}::uuid and user_id=${userId}::uuid limit 1
+      `;
+      const prompt = child[0]?.meta?.genjutsu_prompt;
+      if (child[0]?.meta?.workflow_key !== "genjutsu" || prompt?.status !== "complete" || !String(prompt.prompt || "").trim()) {
+        return json(res, 409, { error: "prompt_unavailable" });
+      }
+      return json(res, 200, { prompt: prompt.prompt, source: prompt.source === "manual" ? "manual" : "automatic" });
+    }
+    if (req.method === "GET" && ["image-pipeline-preview","image-pipeline-result","face-swap-preview"].includes(resource)) {
+      return json(res, 503, { error: "media_storage_not_configured", user_message: "O Neon já tem os registros, mas o acesso aos arquivos precisa ser reconectado." });
+    }
+    if (req.method === "PATCH" && action === "schedule") {
+      const body = parseBody(req);
+      const id = String(body.id || "");
+      if (!idPattern.test(id)) return json(res, 400, { error: "schedule_id_invalid" });
+      const currentRows = await db`
+        select id, video_id, platform_account_id, instagram_calendar_caption
+          from public.schedules where id=${id}::uuid limit 1
+      `;
+      const current = currentRows[0];
+      if (!current) return json(res, 404, { error: "schedule_not_found" });
+      if (body.platform_account_id !== undefined && String(body.platform_account_id) !== String(current.platform_account_id || "")) {
+        return json(res, 409, { error: "schedule_account_mismatch" });
+      }
+      const scheduledAt = body.scheduled_at === undefined ? null : new Date(String(body.scheduled_at));
+      if (scheduledAt && Number.isNaN(scheduledAt.getTime())) return json(res, 400, { error: "scheduled_at_invalid" });
+      const status = body.status === undefined ? null : String(body.status);
+      if (status && !["scheduled","cancelled","failed","published"].includes(status)) return json(res, 400, { error: "schedule_status_invalid" });
+      await db`
+        update public.schedules set
+          scheduled_at=coalesce(${scheduledAt?.toISOString() || null}::timestamptz, scheduled_at),
+          status=coalesce(${status}, status),
+          smart_mode=coalesce(${body.smart_mode === undefined ? null : String(body.smart_mode)}, smart_mode),
+          smart_strategy=coalesce(${body.smart_strategy === undefined ? null : String(body.smart_strategy)}, smart_strategy),
+          smart_strategy_locked=coalesce(${body.smart_strategy_locked === undefined ? null : !!body.smart_strategy_locked}, smart_strategy_locked),
+          last_error=case when ${body.last_error === undefined} then last_error else ${body.last_error ? String(body.last_error) : null} end,
+          updated_at=now()
+        where id=${id}::uuid
+      `;
+      if (body.caption !== undefined && current.instagram_calendar_caption == null) {
+        await db`update public.videos set caption=${String(body.caption)} where id=${current.video_id}::uuid`;
+      }
+      if (scheduledAt || status === "scheduled") {
+        await db`update public.job_queue set status='cancelled',updated_at=now() where schedule_id=${id}::uuid and job_type='publish_reel' and status='pending'`;
+        const changed = await db`select status,scheduled_at,platform,platform_account_id from public.schedules where id=${id}::uuid`;
+        if (changed[0]?.status === "scheduled") {
+          await db`
+            insert into public.job_queue(job_type,platform,platform_account_id,schedule_id,run_at,payload)
+            values ('publish_reel',${changed[0].platform},${changed[0].platform_account_id}::uuid,${id}::uuid,
+                    ${changed[0].scheduled_at}::timestamptz,jsonb_build_object('schedule_id',${id}))
+          `;
+        }
+      }
+      const updated = await loadQueue(db, new URL("?from=2000-01-01T00:00:00.000Z", "https://cloudent.invalid"));
+      return json(res, 200, { ok: true, schedule: updated.find((row) => row.id === id) || null });
+    }
+    if (req.method === "DELETE" && action === "schedule") {
+      const body = parseBody(req), id = String(body.id || "");
+      if (!idPattern.test(id)) return json(res, 400, { error: "schedule_id_invalid" });
+      const rows = await db`select id,status,platform from public.schedules where id=${id}::uuid limit 1`;
+      if (!rows[0]) return json(res, 404, { error: "schedule_not_found" });
+      if (["processing","published"].includes(rows[0].status)) return json(res, 409, { error: "schedule_already_publishing" });
+      await db`update public.schedules set status='cancelled',updated_at=now() where id=${id}::uuid and status <> 'published'`;
+      await db`update public.job_queue set status='cancelled',locked_at=null,locked_by=null,updated_at=now() where schedule_id=${id}::uuid and status in ('pending','failed')`;
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && action === "production-schedule") {
+      const result = await scheduleProductionResult(db, userId, parseBody(req));
+      return json(res, result.status, result.body);
+    }
+    if (req.method === "DELETE" && action === "production-schedule") {
+      const result = await unscheduleProductionResult(db, userId, parseBody(req));
+      return json(res, result.status, result.body);
+    }
+    if (req.method === "PATCH" && action === "image-pipeline-priority") {
+      const body = parseBody(req);
+      const id = String(body.id || "");
+      if (!idPattern.test(id) || typeof body.prioritized !== "boolean") return json(res, 400, { error: "priority_invalid" });
+      const results = await db`select public.genjutsu_queue_action(${id}::uuid,${userId}::uuid,${body.prioritized ? "prioritize" : "unprioritize"}) as result`;
+      return json(res, Number(results[0]?.result?.status || 200), results[0]?.result || { ok: false });
+    }
+    if (req.method === "DELETE" && action === "image-pipeline-job") {
+      const body = parseBody(req), id = String(body.id || "");
+      if (!idPattern.test(id)) return json(res, 400, { error: "job_id_invalid" });
+      const rows = await db`
+        select id, runninghub_task_id, status, meta from public.face_swap_jobs
+         where id=${id}::uuid and user_id=${userId}::uuid limit 1
+      `;
+      if (!rows[0]) return json(res, 404, { error: "job_not_found" });
+      if (rows[0].meta?.video_workflow?.key === "genjutsu") {
+        if (rows[0].runninghub_task_id && ["waiting","uploading","queued","running"].includes(rows[0].status)) {
+          return json(res, 409, { error: "remote_task_requires_runner", user_message: "A tarefa ainda está no RunningHub. Reconecte a integração antes de excluí-la." });
+        }
+        const resultRows = await db`select public.genjutsu_queue_action(${id}::uuid,${userId}::uuid,'delete') as result`;
+        const result = resultRows[0]?.result || {};
+        return json(res, Number(result.status || 200), result);
+      }
+      await db`
+        update public.face_swap_jobs set
+          hidden_at=coalesce(hidden_at,now()),
+          status=case when status='waiting' then 'cancelled' else status end,
+          updated_at=now()
+        where id=${id}::uuid and user_id=${userId}::uuid
+      `;
+      return json(res, 200, { ok: true, files_preserved: true });
+    }
+    if (req.method === "PATCH" && ["image-pipeline-retry","image-pipeline-retry-genjutsu","image-pipeline-stop","image-pipeline-cancel"].includes(action)) {
+      return json(res, 503, { error: "worker_not_connected", user_message: "A fila está no Neon, mas o worker ainda não tem credenciais de armazenamento e RunningHub." });
+    }
+    if (req.method === "POST" && [
+      "image-pipeline-ticket","image-pipeline-complete","upload-ticket","upload-complete",
+      "production-upload-ticket","production-upload","production-upload-complete",
+      "face-swap-upload-ticket","face-swap-upload","face-swap-upload-complete"
+    ].includes(action)) {
+      return json(res, 503, { error: "media_storage_not_configured", user_message: "Reconecte o armazenamento do CloudentFlow para enviar novos arquivos." });
+    }
+    if (req.method === "POST" && action === "runninghub-config") {
+      return json(res, 409, { error: "runninghub_reconnect_required", user_message: "A chave do RunningHub não existe no Neon. Reinsira a chave na tela de integrações." });
+    }
+    return json(res, 404, { ok: false, error: "neon_core_route_not_found", resource: resource || null, action: action || null });
+  } catch (error) {
+    console.error("cloudent-core", String(error?.message || error).slice(0, 500));
+    return json(res, 500, { ok: false, error: "neon_core_internal_error" });
+  }
+}
