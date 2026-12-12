@@ -696,6 +696,43 @@ async function integrationKeyVault(req,res,config){
 }
 
 export default async function handler(req,res){
+  const requestUrl=new URL(req.url||"/","https://cloudent.invalid");
+  const requestedAction=String(requestUrl.searchParams.get("action")||"").trim();
+  // Temporary, read-only diagnostics for the isolated Neon migration Preview.
+  // Never expose environment values, credentials, user IDs or workspace data.
+  if(requestedAction==="diagnostic"){
+    if(req.method!=="GET"||process.env.VERCEL_ENV!=="preview"||process.env.VERCEL_GIT_COMMIT_REF!=="migration/neon-staging-20261211"){
+      return send(res,404,{ok:false,error:"not_found"});
+    }
+    const report={
+      preview:true,
+      supabaseConfig:false,
+      supabaseAuth:{reachable:false,status:null},
+      neon:{configured:!!String(process.env.NEON_DATABASE_URL||"").trim(),reachable:false,ownerMembership:false}
+    };
+    try{
+      const config=supabaseConfig();
+      report.supabaseConfig=true;
+      try{
+        const response=await fetch(config.url+"/auth/v1/settings",{
+          method:"GET",headers:{apikey:config.key,"Content-Type":"application/json"},
+          cache:"no-store",signal:AbortSignal.timeout(10000),redirect:"error"
+        });
+        report.supabaseAuth={reachable:response.ok,status:response.status};
+      }catch{}
+    }catch{}
+    try{
+      const sql=neonClient();
+      const rows=await queryRows(sql,
+        "SELECT EXISTS(SELECT 1 FROM public.app_members WHERE user_id=$1::uuid AND role='admin' AND enabled IS TRUE) AS owner_membership",
+        [OWNER_ID]
+      );
+      report.neon.reachable=true;
+      report.neon.ownerMembership=rows[0]?.owner_membership===true;
+    }catch{}
+    return send(res,200,{ok:true,...report});
+  }
+
   if(req.method==="OPTIONS"){
     res.statusCode=204;
     res.setHeader("Cache-Control","no-store");
