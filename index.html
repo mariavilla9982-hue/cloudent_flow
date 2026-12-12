@@ -4825,7 +4825,8 @@ async function cloudFetch(path="",options={},retry=true){
   const headers={...(options.headers||{})};
   let endpoint;
   if(NEON_BACKEND){
-    const params=new URLSearchParams(String(path||"").replace(/^\\?/,""));
+    const rawPath=String(path||"");
+    const params=new URLSearchParams(rawPath.startsWith("?")?rawPath.slice(1):rawPath);
     const operation=params.get("action");
     if(operation){params.delete("action");params.set("core_action",operation);}
     endpoint=NEON_CORE_URL+(params.toString()?"&"+params.toString():"");
