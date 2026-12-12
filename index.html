@@ -12122,7 +12122,7 @@ async function loadNeonCredentialStatus(refresh=false,button=null){
   neonCredentialLoading=true;
   if(button)actionButtonBusy(button,true,"Validando…");
   try{
-    const response=await fetch("/api/credentials",{method:"GET",credentials:"same-origin",cache:"no-store"});
+    const response=await fetch("/api/auth-recovery?action=credentials",{method:"GET",credentials:"same-origin",cache:"no-store"});
     const data=await response.json().catch(()=>({}));
     if(!response.ok||!data.ok)throw new Error(data.error||"Não foi possível validar o banco reserva.");
     neonCredentialBackend={connected:!!data.connected};
@@ -12142,7 +12142,7 @@ async function saveNeonCredential(key,button){
   if(!secret){toast("Cole a chave antes de salvar.","warn");return;}
   actionButtonBusy(button,true,"Criptografando e salvando…");
   try{
-    const response=await fetch("/api/credentials",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({key,secret})});
+    const response=await fetch("/api/auth-recovery?action=credentials",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({key,secret})});
     const data=await response.json().catch(()=>({}));
     if(!response.ok||!data.ok)throw new Error(data.error||"Falha ao salvar a credencial.");
     if(input)input.value="";
