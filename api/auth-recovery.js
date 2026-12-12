@@ -170,7 +170,7 @@ async function handleInstagramOAuthStart(req,res,body) {
 async function handleInstagramOAuthCallback(req,res) {
   if(req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
   const url=new URL(req.url||"/","https://cloudent.invalid");
-  let key,sql,appId,appSecret;
+  let key,sql,appId,appSecret,finish=null;
   try{
     ({sql,key}=credentialDb());
     const state=readInstagramOAuthState(url.searchParams.get("state"),key);
@@ -181,7 +181,7 @@ async function handleInstagramOAuthCallback(req,res) {
        !state.redirect_uri.endsWith("/api/auth-recovery?action=instagram-oauth-callback")){
       return send(res,400,{ok:false,error:"instagram_oauth_redirect_mismatch"});
     }
-    const finish=(status,extra={})=>{
+    finish=(status,extra={})=>{
       res.statusCode=302;
       res.setHeader("Location",instagramOAuthRedirect(state.origin,status,{...extra,destination:"accounts"}));
       res.setHeader("Cache-Control","no-store");
@@ -276,7 +276,7 @@ async function handleInstagramOAuthCallback(req,res) {
     return finish("success",{username,account_id:state.account_id});
   }catch(error){
     console.error("neon-instagram-oauth-callback",String(error?.message||error).slice(0,180));
-    const origin=String(req.headers.origin||"");
+    if(finish)return finish("error",{reason:"connect_failed"});
     return send(res,503,{ok:false,error:"instagram_oauth_callback_failed"});
   }
 }
