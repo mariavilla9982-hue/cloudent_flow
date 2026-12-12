@@ -4676,7 +4676,14 @@ function persistCloudSession(session){
   else localStorage.removeItem(SESSION_KEY);
 }
 async function refreshCloudSession(){
-  if(!cloudSession?.refresh_token)return false;
+  if(!cloudSession?.refresh_token){
+    try{
+      const r=await authRecoveryRequest("session",{},cloudSession?.access_token||"");
+      if(r.session?.access_token)persistCloudSession(r.session);
+      cloudAccess=r;
+      return true;
+    }catch{persistCloudSession(null);return false}
+  }
   try{
     const r=await authRequest("/token?grant_type=refresh_token",{
       method:"POST",body:JSON.stringify({refresh_token:cloudSession.refresh_token})
@@ -4729,7 +4736,8 @@ async function initCloud(verifiedLogin=null){
   if(!cloudSession){location.replace("/api/auth-recovery?action=form");return;}
   try{
     const claims=JSON.parse(atob(String(cloudSession.access_token||"").split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
-    if(claims.iss!==SUPABASE_URL+"/auth/v1")throw new Error("wrong_project");
+    const neonIssuer=String(window.CloudentConfig?.neonAuthUrl||"").replace(/\\/$/,"");
+    if(claims.iss!==SUPABASE_URL+"/auth/v1"&&(!neonIssuer||claims.iss!==neonIssuer))throw new Error("wrong_project");
   }catch{persistCloudSession(null);return;}
 
   if(cloudSession?.expires_at && cloudSession.expires_at*1000<Date.now()+60000){
@@ -4755,6 +4763,7 @@ async function initCloud(verifiedLogin=null){
       &&verifiedLogin.ok===true&&["admin","x_user"].includes(verifiedLogin.role)&&verifiedLogin.workspace_id
       ?{ok:true,user_id:cloudSession.user?.id,role:verifiedLogin.role,workspace_id:verifiedLogin.workspace_id}
       :await authRecoveryRequest("session",{},cloudSession.access_token);
+    if(cloudAccess?.session?.access_token&&cloudAccess.session.access_token!==cloudSession.access_token)persistCloudSession(cloudAccess.session);
   }
   catch(error){
     if([401,403].includes(error.status))persistCloudSession(null);
