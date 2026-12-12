@@ -5,7 +5,7 @@
   // Optional display names only; membership always comes from the authorized API.
   const identities=[
     {id:'c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a',name:'Jujuh',username:'jujuhmartinss'},
-    {id:'7160f95b-a23c-4f28-a5b8-9502a856e091',name:'Sahry Japah',username:'sahryjapah'}
+    {id:'baab42af-479d-4501-88d6-598be5c4e768',name:'JapinhahBR',username:'japinhahbr'}
   ];
   const mediaCache=new Map(),followersCache=new Map(),pending=new Map();
   const periods={'1':'Hoje','7':'Últimos 7 dias','30':'Últimos 30 dias','90':'Últimos 90 dias'};
@@ -22,7 +22,8 @@
   }
   function accounts(){
     if(!permitted()||!Array.isArray(platformAccounts))return [];
-    return platformAccounts.filter(a=>a.platform==='instagram'&&a.enabled===true).map(account=>({
+    const selected=new Set(identities.map(identity=>identity.username));
+    return platformAccounts.filter(a=>a.platform==='instagram'&&selected.has(String(a.config?.username||a.account_label||'').toLowerCase())).map(account=>({
       ...account,displayName:identities.find(identity=>identity.id===account.id)?.name||account.account_label||'Instagram'
     }));
   }
