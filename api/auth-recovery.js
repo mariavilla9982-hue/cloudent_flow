@@ -3,6 +3,7 @@ import { appOrigin } from "../lib/app-origins.js";
 import { hasNeonSessionCookie, neonLogin, neonSession, neonLogout, neonRequestPasswordReset, neonResetPassword, neonHealth } from "../lib/neon-auth.js";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
+import neonCore from "../lib/neon-core.js";
 
 function send(res,status,body){
   res.statusCode=status;
@@ -88,6 +89,7 @@ export default async function handler(req,res){
 
   const action=String(new URL(req.url||"/","https://cloudent.invalid").searchParams.get("action")||"").trim();
   if(action==="credentials")return handleCredentials(req,res);
+  if(action==="core")return neonCore(req,res);
   if(action==="app"){
     if(req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
     // Do not fetch this deployment's own index.html from inside a serverless
