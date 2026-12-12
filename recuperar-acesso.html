@@ -18,6 +18,7 @@ input,button{width:100%;padding:13px;border:1px solid #444;border-radius:9px;bac
 input:focus{outline:2px solid #777;outline-offset:1px}
 input[readonly]{color:#aeb4bf}
 button{background:white;color:black;cursor:pointer;font-weight:700}
+button.secondary{background:#151515;color:#eee;border-color:#444}
 button:disabled{opacity:.5;cursor:wait}
 [hidden]{display:none!important}
 a{color:#ddd}
@@ -48,6 +49,7 @@ a{color:#ddd}
     <label>Código para criar a senha
       <input id="resetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{6,8}" required>
     </label>
+    <button type="button" id="resendResetCode" class="secondary">Enviar um novo código de senha</button>
     <label>Nova senha
       <input id="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
     </label>
@@ -122,8 +124,19 @@ verificationForm.addEventListener("submit",async event=>{
     verificationForm.hidden=true;
     passwordForm.hidden=false;
     intro.textContent="E-mail confirmado. Agora escolha sua nova senha.";
-    message.textContent="Enviamos um segundo código para autorizar a criação da senha.";
+    message.textContent="Atenção: este é um SEGUNDO código, diferente do primeiro. Use o código do e-mail mais recente; o código usado para confirmar o e-mail não serve para criar a senha.";
     document.getElementById("resetCode").focus();
+  }catch(error){message.textContent=error.message}
+  finally{button.disabled=false}
+});
+
+document.getElementById("resendResetCode").addEventListener("click",async()=>{
+  const button=document.getElementById("resendResetCode");
+  button.disabled=true;
+  try{
+    await request("otp-send-password-reset",{email});
+    document.getElementById("resetCode").value="";
+    message.textContent="Solicitamos outro código. Use somente o código do e-mail mais recente; os códigos anteriores não devem ser reutilizados.";
   }catch(error){message.textContent=error.message}
   finally{button.disabled=false}
 });
@@ -160,6 +173,7 @@ if(neonToken){
   passwordForm.hidden=false;
   document.getElementById("resetCode").closest("label").hidden=true;
   document.getElementById("resetCode").required=false;
+  document.getElementById("resendResetCode").hidden=true;
   intro.textContent="Defina sua nova senha usando o link de recuperação.";
 }
 </script>
