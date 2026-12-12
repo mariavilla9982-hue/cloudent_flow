@@ -62,7 +62,9 @@ export default async function handler(req,res){
       let redirectTo=origin+"/recuperar-acesso.html";
       try{
         const referer=new URL(String(req.headers.referer||""),origin);
-        const share=referer.origin===origin?referer.searchParams.get("_vercel_share"):"";
+        const refShare=referer.origin===origin?referer.searchParams.get("_vercel_share"):"";
+        const bodyShare=typeof body.shareToken==="string"&&/^[A-Za-z0-9_-]{16,128}$/.test(body.shareToken)?body.shareToken:"";
+        const share=bodyShare||refShare||"";
         if(share)redirectTo+="?_vercel_share="+encodeURIComponent(share);
       }catch{}
       const result=await neonRequestPasswordReset(String(body.email),redirectTo);
