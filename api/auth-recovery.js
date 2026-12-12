@@ -58,7 +58,14 @@ export default async function handler(req,res){
   }
   if(action==="recover"&&isNeonAdminEmail(body.email)){
     try{
-      const result=await neonRequestPasswordReset(String(body.email),appOrigin(req)+"/recuperar-acesso.html");
+      const origin=appOrigin(req);
+      let redirectTo=origin+"/recuperar-acesso.html";
+      try{
+        const referer=new URL(String(req.headers.referer||""),origin);
+        const share=referer.origin===origin?referer.searchParams.get("_vercel_share"):"";
+        if(share)redirectTo+="?_vercel_share="+encodeURIComponent(share);
+      }catch{}
+      const result=await neonRequestPasswordReset(String(body.email),redirectTo);
       return send(res,result.ok?200:(result.status||503),{ok:!!result.ok,error:result.error||null});
     }catch{return send(res,503,{ok:false,error:"recovery_unavailable"});}
   }
