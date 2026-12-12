@@ -4382,7 +4382,7 @@ body.trial-modal-open{overflow:hidden!important}
           <button id="loginSubmitBtn" class="login-submit" type="submit">Entrar no CloudentFlow</button>
           <a href="/recuperar-acesso.html" style="color:inherit;text-align:center">Recuperar acesso / definir senha</a>
         </div>
-        <div class="login-meta"><span><i></i> Supabase Auth</span><span>Sessão renovada automaticamente</span></div>
+        <div class="login-meta"><span><i></i> Autenticação protegida</span><span>Sessão renovada automaticamente</span></div>
         <div class="login-mini"><b>Acesso restrito.</b> Esta tela usa a autenticação que já existe no CloudentFlow; publicação, filas e dados permanecem no backend atual.</div>
       </form>
     </section>
@@ -4497,6 +4497,7 @@ const navItems=[
 let SUPABASE_URL=window.CloudentConfig?.supabaseUrl||"";
 let SUPABASE_KEY=window.CloudentConfig?.publishableKey||"";
 let EDGE_URL=SUPABASE_URL+"/functions/v1/cloudent-api";
+let NEON_BACKEND=false, NEON_CORE_URL="/api/auth-recovery?action=core";
 let IG_CONNECT_URL=SUPABASE_URL+"/functions/v1/instagram-connect";
 let IG_METRICS_URL=SUPABASE_URL+"/functions/v1/instagram-metrics-today";
 let IG_STATUS_URL=SUPABASE_URL+"/functions/v1/instagram-status";
@@ -4514,11 +4515,21 @@ async function loadCloudConfig(){
       script?.addEventListener("load",loaded,{once:true});
       script?.addEventListener("error",failed,{once:true});
       if(!script)failed();
+      if(script?.dataset.loaded==="true"||window.CloudentConfig)finish();
     });
   }
-  const config=window.CloudentConfig;
-  if(!config?.supabaseUrl||!config.publishableKey)throw new Error("Configuração de acesso indisponível. Atualize a página.");
-  SUPABASE_URL=config.supabaseUrl;SUPABASE_KEY=config.publishableKey;
+  const config=window.CloudentConfig||{};
+  NEON_BACKEND=config.backend==="neon";
+  NEON_CORE_URL=String(config.coreApiUrl||"/api/cloudent-core");
+  SUPABASE_URL=String(config.supabaseUrl||"").replace(/\/$/,"");
+  SUPABASE_KEY=String(config.publishableKey||"");
+  if(NEON_BACKEND){
+    if(!config.neonAuthUrl||config.databaseConfigured!==true)
+      throw new Error("O acesso Neon ainda não está completo no servidor.");
+    EDGE_URL="";
+    return;
+  }
+  if(!SUPABASE_URL||!SUPABASE_KEY)throw new Error("Configuração de acesso indisponível. Atualize a página.");
   EDGE_URL=SUPABASE_URL+"/functions/v1/cloudent-api";
   IG_CONNECT_URL=SUPABASE_URL+"/functions/v1/instagram-connect";
   IG_METRICS_URL=SUPABASE_URL+"/functions/v1/instagram-metrics-today";
@@ -4661,14 +4672,7 @@ function toggleLoginPassword(){
   if(!input)return;
   input.type=input.type==="password"?"text":"password";
 }
-async function authRequest(path,options={}){
-  if(!SUPABASE_URL||!SUPABASE_KEY)throw new Error("Configuração de acesso indisponível. Tente novamente em instantes.");
-  const headers={"apikey":SUPABASE_KEY,"Content-Type":"application/json",...(options.headers||{})};
-  const res=await fetch(SUPABASE_URL+"/auth/v1"+path,{...options,headers,signal:AbortSignal.timeout(15000)});
-  let data=null;try{data=await res.json()}catch{}
-  if(!res.ok)throw new Error(data?.msg||data?.message||data?.error_description||data?.error||("Erro "+res.status));
-  return data;
-}
+
 function persistCloudSession(session){
   if(cloudSession?.user?.id!==session?.user?.id){cloudAccess=null;resetCalendarData()}
   cloudSession=session||null;
@@ -4676,15 +4680,13 @@ function persistCloudSession(session){
   else localStorage.removeItem(SESSION_KEY);
 }
 async function refreshCloudSession(){
-  if(!cloudSession?.refresh_token)return false;
+  if(!cloudSession?.access_token){persistCloudSession(null);return false}
   try{
-    const r=await authRequest("/token?grant_type=refresh_token",{
-      method:"POST",body:JSON.stringify({refresh_token:cloudSession.refresh_token})
-    });
-    persistCloudSession(r);
-    await authRecoveryRequest("session",{},r.access_token);
+    const r=await authRecoveryRequest("session",{},cloudSession.access_token);
+    if(r.session?.access_token)persistCloudSession(r.session);
+    cloudAccess=r;
     return true;
-  }catch(e){persistCloudSession(null);return false}
+  }catch{persistCloudSession(null);return false}
 }
 function withTimeout(promise,ms,label="operação"){
   return Promise.race([
@@ -4729,7 +4731,14 @@ async function initCloud(verifiedLogin=null){
   if(!cloudSession){location.replace("/api/auth-recovery?action=form");return;}
   try{
     const claims=JSON.parse(atob(String(cloudSession.access_token||"").split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
-    if(claims.iss!==SUPABASE_URL+"/auth/v1")throw new Error("wrong_project");
+    const neonAuthUrl=String(window.CloudentConfig?.neonAuthUrl||"");
+    const neonIssuerOrigin=neonAuthUrl?new URL(neonAuthUrl).origin:"";
+    let claimIssuerOrigin="";
+    try{claimIssuerOrigin=new URL(String(claims.iss||"")).origin}catch{}
+    const validIssuer=NEON_BACKEND
+      ?!!neonIssuerOrigin&&claimIssuerOrigin===neonIssuerOrigin
+      :claims.iss===SUPABASE_URL+"/auth/v1";
+    if(!validIssuer)throw new Error("wrong_project");
   }catch{persistCloudSession(null);return;}
 
   if(cloudSession?.expires_at && cloudSession.expires_at*1000<Date.now()+60000){
@@ -4755,6 +4764,7 @@ async function initCloud(verifiedLogin=null){
       &&verifiedLogin.ok===true&&["admin","x_user"].includes(verifiedLogin.role)&&verifiedLogin.workspace_id
       ?{ok:true,user_id:cloudSession.user?.id,role:verifiedLogin.role,workspace_id:verifiedLogin.workspace_id}
       :await authRecoveryRequest("session",{},cloudSession.access_token);
+    if(cloudAccess?.session?.access_token&&cloudAccess.session.access_token!==cloudSession.access_token)persistCloudSession(cloudAccess.session);
   }
   catch(error){
     if([401,403].includes(error.status))persistCloudSession(null);
@@ -4777,8 +4787,20 @@ async function initCloud(verifiedLogin=null){
   }
   const initialRoute=({"/x-studio":"xStudio","/calendar":"calendar","/production":"production","/face-swap":"faceSwap","/settings":"settings","/dashboard":"dashboard","/metrics":"metrics"})[location.pathname];
   if(initialRoute&&canAccessPage(initialRoute))currentPage=initialRoute;
-  await withTimeout(testBackend(),12000,"conexão com servidor").catch(()=>{backendOnline=false});
+  else if(NEON_BACKEND)currentPage="calendar";
+  await withTimeout(testBackend(),10000,"conexão com servidor").catch(()=>{backendOnline=false});
   if(!backendOnline)return;
+
+  if(NEON_BACKEND){
+    const neonInitialPage=currentPage;
+    await withTimeout(loadPlatformAccounts(),6000,"contas").catch(error=>console.warn("Contas Neon indisponíveis:",error));
+    await Promise.allSettled([
+      withTimeout(syncFromBackend(),9000,"Agenda Neon")
+    ]);
+    nav();
+    showPage(neonInitialPage);
+    return;
+  }
 
   await withTimeout(loadPlatformAccounts(),4500,"contas").catch(error=>console.warn("Accounts unavailable during boot:",error));
   await Promise.allSettled([
@@ -4808,8 +4830,21 @@ async function loadDeferredCloudData(){
 }
 async function cloudFetch(path="",options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
-  const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
-  const res=await fetch(EDGE_URL+path,{...options,headers});
+  const headers={...(options.headers||{})};
+  let endpoint;
+  if(NEON_BACKEND){
+    const rawPath=String(path||"");
+    const params=new URLSearchParams(rawPath.startsWith("?")?rawPath.slice(1):rawPath);
+    const operation=params.get("action");
+    if(operation){params.delete("action");params.set("core_action",operation);}
+    endpoint=NEON_CORE_URL+(params.toString()?"&"+params.toString():"");
+    headers.Authorization="Bearer "+cloudSession.access_token;
+  }else{
+    endpoint=EDGE_URL+path;
+    headers.Authorization="Bearer "+cloudSession.access_token;
+    headers.apikey=SUPABASE_KEY;
+  }
+  const res=await fetch(endpoint,{...options,headers,credentials:"same-origin",cache:"no-store"});
   if(res.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
   let data=null;try{data=await res.json()}catch{}
   if(!res.ok)throw new Error(responseErrorMessage(data,res.status));
@@ -5390,15 +5425,7 @@ async function testBackend(){
   try{await cloudFetch();backendOnline=true}catch(e){backendOnline=false}
 }
 async function signUpCloud(){
-  const email=$("#authEmail")?.value?.trim(),password=$("#authPassword")?.value||"";
-  if(!email||password.length<6){toast("Informe email e senha com pelo menos 6 caracteres.","warn");return}
-  try{
-    const r=await authRequest("/signup",{method:"POST",body:JSON.stringify({email,password})});
-    const session=r?.access_token?r:r?.session;
-    if(session?.access_token){
-      persistCloudSession(session);await testBackend();await syncFromBackend();await loadInstagramStatus();renderAll();
-    }else toast("Conta criada. Se a confirmação por email estiver ativa, confirme seu email e depois entre.","info");
-  }catch(e){toast(friendlyCloudentError(e.message),"err")}
+  toast("O cadastro legado foi desativado. Novos acessos precisam ser provisionados pelo administrador no Neon.","info");
 }
 async function authRecoveryRequest(action,body={},token=""){
   const controller=new AbortController();
@@ -5520,14 +5547,18 @@ function loadCalendarQueueRows(compact=false){
 }
 function calendarAccountId(a){return String(a?.id||a?.platform_account_id||"")}
 function calendarInstagramAccounts(){
-  return (platformAccounts||[]).filter(a=>String(a?.platform||"").toLowerCase()==="instagram"&&a?.enabled!==false);
+  const allowed=new Set(["jujuhmartinss","japinhahbr"]);
+  return (platformAccounts||[]).filter(a=>
+    String(a?.platform||"").toLowerCase()==="instagram"&&
+    allowed.has(String(a?.account_label||a?.username||"").replace(/^@/,"").toLowerCase())
+  );
 }
 function calendarEnsureAccount(){
   const accounts=calendarInstagramAccounts();
-  if(!accounts.some(a=>calendarAccountId(a)===String(calendarActiveAccountId||""))){
-    if(calendarActiveAccountId){calendarActiveAccountId="";localStorage.setItem(CALENDAR_ACCOUNT_KEY,"");}
-    return "";
-  }
+  if(!accounts.length)return "";
+  if(accounts.some(a=>calendarAccountId(a)===String(calendarActiveAccountId||"")))return calendarActiveAccountId;
+  calendarActiveAccountId=calendarAccountId(accounts[0]);
+  localStorage.setItem(CALENDAR_ACCOUNT_KEY,calendarActiveAccountId);
   return calendarActiveAccountId;
 }
 // Locked account calendars use the same policy returned by the server/database.
@@ -5590,6 +5621,7 @@ function calendarAccountCapacity(accountId,dates=weekDates(),queueRows=null){
   });
 }
 function calendarReconnectButton(){
+  if(NEON_BACKEND)return "";
   const id=calendarEnsureAccount();
   const account=calendarInstagramAccounts().find(a=>calendarAccountId(a)===id);
   if(!account)return "";
@@ -5598,6 +5630,7 @@ function calendarReconnectButton(){
   return '<button type="button" class="btn" '+(calendarAccountSwitching?'disabled ':'')+'onclick="'+esc(action)+'" title="Renovar a autorização de @'+esc(label)+'">↻ Reconectar conta</button>';
 }
 function calendarSahryReconnect(){
+  if(NEON_BACKEND)return "";
   const account=(platformAccounts||[]).find(a=>a.platform==="instagram"&&a.enabled===false&&String(a.account_label||"").toLowerCase().replace(/^@/,"")==="sahryjapah");
   if(!account)return "";
   const action="connectInstagram("+JSON.stringify(calendarAccountId(account))+",null,\"calendar\")";
@@ -5613,7 +5646,7 @@ function calendarAccountSwitcher(context="calendar"){
     const rows=calendarAllQueueRows?calendarAccountCapacity(id):null;
     const free=rows?rows.reduce((n,x)=>n+x.free,0):null;
     const action="selectCalendarAccount("+JSON.stringify(id)+","+JSON.stringify(context)+")";
-    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
+    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(a.enabled===false?'Conta desconectada':free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
   };
   const items=accounts.filter(a=>a.config?.scale_role!=="child"||!accounts.some(parent=>parent.id===a.config?.scale_link?.mother_id)).map(a=>{
     if(a.config?.scale_role!=="mother")return chip(a);
@@ -12078,6 +12111,69 @@ function xStudioPage(force=false){
 
 function tiktokStudioPage(){platformStudioPage("tiktok")}
 
+let neonCredentialStatuses={};
+let neonCredentialBackend={connected:false};
+let neonCredentialLoading=false;
+function neonCredentialStatusLine(key){
+  const item=neonCredentialStatuses[key]||{};
+  if(item.configured&&item.valid)return '<span class="status-pill ok">Salva e validada</span>';
+  if(item.configured)return '<span class="status-pill warn">Falha ao validar</span>';
+  return '<span class="status-pill warn">Não cadastrada</span>';
+}
+function neonCredentialsMarkup(){
+  const fields=[
+    ["meta_jujuh","Instagram / Meta — Jujuh","Token de acesso da Meta para a conta Jujuh","Cole aqui o token de acesso da Meta da Jujuh."],
+    ["meta_japinhahbr","Instagram / Meta — JapinhahBR","Token de acesso da Meta para a conta JapinhahBR","Cole aqui o token de acesso da Meta da JapinhahBR."],
+    ["runninghub_api_key","RunningHub — API Key","Chave da API do RunningHub","Cole aqui a API Key do RunningHub."]
+  ];
+  return `<div class="card ui3-panel">
+    <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
+    <p class="muted">Cole cada credencial no campo correspondente. As chaves são criptografadas com AES-256-GCM antes de serem gravadas no Neon. O CloudentFlow nunca devolve o valor salvo ao navegador.</p>
+    <div class="ui3-settings-grid">${fields.map(([key,title,sub,placeholder])=>`
+      <section class="card ui3-panel">
+        <div class="ui3-panel-head"><div><span>${esc(sub)}</span><h3>${esc(title)}</h3></div>${neonCredentialStatusLine(key)}</div>
+        <div class="field"><label for="${key}_input"> ${esc(title)} </label><input id="${key}_input" type="password" autocomplete="new-password" spellcheck="false" placeholder="${esc(placeholder)}"></div>
+        <div class="toolbar"><button class="btn primary" onclick="saveNeonCredential('${key}',this)">Salvar no Neon</button></div>
+        <small class="muted">${neonCredentialStatuses[key]?.updated_at?"Última atualização: "+esc(new Date(neonCredentialStatuses[key].updated_at).toLocaleString("pt-BR")):"Nenhuma chave salva ainda."}</small>
+      </section>`).join("")}</div>
+    <div class="toolbar" style="margin-top:14px"><button class="btn" onclick="loadNeonCredentialStatus(true,this)">↻ Validar conexão e chaves</button><span class="muted">${neonCredentialLoading?"Validando…":neonCredentialBackend.connected?"Banco reserva acessível.":"Aguardando validação do banco."}</span></div>
+    <p class="note">Importante: este painel guarda as credenciais no banco reserva. Ele não troca automaticamente os tokens usados pelas rotinas ativas do Instagram ou RunningHub.</p>
+  </div>`;
+}
+async function loadNeonCredentialStatus(refresh=false,button=null){
+  if(neonCredentialLoading)return;
+  neonCredentialLoading=true;
+  if(button)actionButtonBusy(button,true,"Validando…");
+  try{
+    const response=await fetch("/api/auth-recovery?action=credentials",{method:"GET",credentials:"same-origin",cache:"no-store"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||"Não foi possível validar o banco reserva.");
+    neonCredentialBackend={connected:!!data.connected};
+    neonCredentialStatuses=data.credentials||{};
+  }catch(error){
+    neonCredentialBackend={connected:false,error:error.message};
+    if(refresh)toast("Neon: "+error.message,"err");
+  }finally{
+    neonCredentialLoading=false;
+    if(button)actionButtonBusy(button,false);
+    if(currentPage==="settings"&&settingsTab==="credentials")settings();
+  }
+}
+async function saveNeonCredential(key,button){
+  const input=document.getElementById(key+"_input");
+  const secret=String(input?.value||"").trim();
+  if(!secret){toast("Cole a chave antes de salvar.","warn");return;}
+  actionButtonBusy(button,true,"Criptografando e salvando…");
+  try{
+    const response=await fetch("/api/auth-recovery?action=credentials",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({key,secret})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||"Falha ao salvar a credencial.");
+    if(input)input.value="";
+    await loadNeonCredentialStatus();
+    toast("Chave salva e criptografada no Neon.","ok");
+  }catch(error){toast(error.message,"err");}
+  finally{actionButtonBusy(button,false);}
+}
 function setSettingsTab(tab){
   settingsTab=tab;
   if(tab==="expenses"){
@@ -12088,6 +12184,7 @@ function setSettingsTab(tab){
   }else if(tab==="notifications"){
     settings();
     if(cloudSession)loadNotifications(true).then(settings).catch(()=>settings());
+  }else if(tab==="credentials"&&cloudSession){settings();loadNeonCredentialStatus();}
   }else if(tab==="logs"&&cloudSession)loadServerLogs().then(settings);
   else if(tab==="integrations"&&cloudSession)Promise.all([loadProductionData(),loadXIntegrationConfig(),loadPlatformAccounts()]).then(settings).catch(()=>settings());
   else settings();
@@ -12379,7 +12476,7 @@ function settings(){
   const rhReady=!!(rh.enabled&&rhMapped&&rhCfg.apiKeyConfigured);
   const a=automationData||{settings:{},workers:[]};
   const cfg=a.settings?.automation||{},smart=a.settings?.smart_scheduler||{};
-  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["automation","Automação"],["logs","Logs"]];
+  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["credentials","Chaves de API"],["automation","Automação"],["logs","Logs"]];
   let body="";
 
   if(settingsTab==="general"){
@@ -12570,6 +12667,8 @@ function settings(){
         </div>
       </div>
     </div>`;
+  }else if(settingsTab==="credentials"){
+    body=neonCredentialsMarkup();
   }else if(settingsTab==="automation"){
     body=`<div class="card ui3-panel"><div class="ui3-panel-head"><div><span>Automação</span><h3>Resumo</h3></div></div>
       <div class="ui3-info-rows"><div><span>Publicação 24/7</span><b>Ativa</b></div><div><span>Coleta automática</span><b>30m · 2h · 6h · 24h · 48h</b></div><div><span>Calendário automático</span><b>${cfg.autoOptimizeCalendar!==false?"Ativo":"Pausado"}</b></div><div><span>Smart Scheduler</span><b>${smart.enabled!==false?"Ativo":"Pausado"}</b></div></div>
@@ -12639,39 +12738,38 @@ function renderAll(){
 }
 
 async function init(){
-  applySidebarState();
-  nav();
-  bindSidebarHover();
-  renderAll();
-  syncMobileChrome();
-  document.body.classList.add("booting");
-  openDB().catch(err=>console.warn("IndexedDB unavailable:",err));
-
   const bootFailsafe=setTimeout(()=>{
-    if(!cloudLoading)return;
     cloudLoading=false;
     document.body.classList.remove("booting");
-    renderAll();
-  },5500);
-
+    try{syncAuthGate();renderAll()}catch(error){console.error("CloudentFlow boot failsafe:",error)}
+  },8000);
   try{
-    await withTimeout(initCloud(),20000,"inicialização");
+    applySidebarState();
+    nav();
+    bindSidebarHover();
+    syncMobileChrome();
+    document.body.classList.add("booting");
+    renderAll();
+    openDB().catch(err=>console.warn("IndexedDB unavailable:",err));
+    await withTimeout(initCloud(),16000,"inicialização");
   }catch(err){
-    console.warn("Cloud boot continued in background:",err);
+    console.error("CloudentFlow startup:",err);
+    if(!cloudAccess)setLoginMessage(err?.message||"Não foi possível iniciar o CloudentFlow. Atualize a página.","error");
   }finally{
     clearTimeout(bootFailsafe);
     cloudLoading=false;
     document.body.classList.remove("booting");
-    syncAuthGate();
-    renderAll();
+    try{syncAuthGate();renderAll()}catch(error){console.error("CloudentFlow final render:",error)}
   }
 
-  if(cloudAccess?.role==='admin')await handleInstagramOAuthReturn().catch(err=>console.warn("Instagram OAuth return:",err));
-  await handleXOAuthReturn().catch(err=>console.warn("X OAuth return:",err));
+  if(!NEON_BACKEND&&cloudAccess?.role==="admin")await handleInstagramOAuthReturn().catch(err=>console.warn("Instagram OAuth return:",err));
+  if(!NEON_BACKEND)await handleXOAuthReturn().catch(err=>console.warn("X OAuth return:",err));
 
-  const runDeferred=()=>loadDeferredCloudData();
-  if("requestIdleCallback" in window)requestIdleCallback(runDeferred,{timeout:1500});
-  else setTimeout(runDeferred,250);
+  if(!NEON_BACKEND){
+    const runDeferred=()=>loadDeferredCloudData();
+    if("requestIdleCallback" in window)requestIdleCallback(runDeferred,{timeout:1500});
+    else setTimeout(runDeferred,250);
+  }
 
   const quickPicker=$("#videoPicker");
   if(quickPicker)quickPicker.onchange=()=>handleQuickSlotVideo(quickPicker);
