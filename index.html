@@ -4497,7 +4497,7 @@ const navItems=[
 let SUPABASE_URL=window.CloudentConfig?.supabaseUrl||"";
 let SUPABASE_KEY=window.CloudentConfig?.publishableKey||"";
 let EDGE_URL=SUPABASE_URL+"/functions/v1/cloudent-api";
-let NEON_BACKEND=false, NEON_CORE_URL="/api/cloudent-core";
+let NEON_BACKEND=false, NEON_CORE_URL="/api/auth-recovery?action=core";
 let IG_CONNECT_URL=SUPABASE_URL+"/functions/v1/instagram-connect";
 let IG_METRICS_URL=SUPABASE_URL+"/functions/v1/instagram-metrics-today";
 let IG_STATUS_URL=SUPABASE_URL+"/functions/v1/instagram-status";
@@ -4825,7 +4825,10 @@ async function cloudFetch(path="",options={},retry=true){
   const headers={...(options.headers||{})};
   let endpoint;
   if(NEON_BACKEND){
-    endpoint=NEON_CORE_URL+path;
+    const params=new URLSearchParams(String(path||"").replace(/^\\?/,""));
+    const operation=params.get("action");
+    if(operation){params.delete("action");params.set("core_action",operation);}
+    endpoint=NEON_CORE_URL+(params.toString()?"&"+params.toString():"");
     headers.Authorization="Bearer "+cloudSession.access_token;
   }else{
     endpoint=EDGE_URL+path;
