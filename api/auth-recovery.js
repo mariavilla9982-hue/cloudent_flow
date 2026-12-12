@@ -123,14 +123,14 @@ export default async function handler(req,res){
         result=await neonSendEmailVerificationOtp(email);
       }else if(action==="otp-verify-email"){
         const otp=String(body.otp||"").trim();
-        if(!/^\\d{6,8}$/.test(otp))return send(res,400,{ok:false,error:"invalid_code"});
+        if(!/^\d{6,8}$/.test(otp))return send(res,400,{ok:false,error:"invalid_code"});
         result=await neonVerifyEmailOtp(email,otp);
       }else if(action==="otp-send-password-reset"){
         result=await neonSendPasswordResetOtp(email);
       }else{
         const otp=String(body.otp||"").trim();
         const password=String(body.password||"");
-        if(!/^\\d{6,8}$/.test(otp)||password.length<8||password.length>128)
+        if(!/^\d{6,8}$/.test(otp)||password.length<8||password.length>128)
           return send(res,400,{ok:false,error:"invalid_reset_data"});
         result=await neonResetPasswordOtp(email,otp,password);
       }
