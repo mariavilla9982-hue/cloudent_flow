@@ -4897,6 +4897,21 @@ async function saveR2Config(button=null){
 
 async function edgeFetch(fullUrl,options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
+  if(NEON_BACKEND){
+    const parsed=new URL(String(fullUrl),window.location.origin);
+    const route=parsed.pathname.split("/").filter(Boolean).pop();
+    const resources={
+      "instagram-metrics-today":"instagram-metrics",
+      "instagram-followers-status":"instagram-followers-status",
+      "instagram-status":"instagram-status",
+      "cloudent-points":"runninghub-points"
+    };
+    const resource=resources[route];
+    if(!resource)throw new Error("Este serviço ainda não foi migrado para o Neon: "+String(route||"rota desconhecida"));
+    const params=new URLSearchParams(parsed.search);
+    params.set("resource",resource);
+    return cloudFetch("?"+params.toString(),options,retry);
+  }
   const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
   const res=await fetch(fullUrl,{...options,headers});
   if(res.status===401&&retry&&await refreshCloudSession())return edgeFetch(fullUrl,options,false);
