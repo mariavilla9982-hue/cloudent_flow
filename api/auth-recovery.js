@@ -216,14 +216,18 @@ async function handleInstagramOAuthCallback(req,res) {
     let businessIdentity,assigned;
     try{
       businessIdentity=await instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/me?fields=id,client_business_id",token);
-      assigned=await instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/me/assigned_instagram_accounts?fields=id,username",token);
+      assigned=await instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/me/assigned_instagram_accounts",token);
     }catch{return finish("error",{reason:"meta_instagram_assets_unavailable"});}
     const assignedAccounts=Array.isArray(assigned?.data)?assigned.data:[];
-    const match=assignedAccounts.find(item=>String(item.id)===target.externalId&&String(item.username||"").toLowerCase()===target.username);
+    const match=assignedAccounts.find(item=>String(item.id)===target.externalId);
     if(!match)return finish("error",{reason:"instagram_account_not_shared"});
+    let profile;
     try{
-      await instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/"+target.externalId+"?fields=id,username",token);
+      profile=await instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/"+target.externalId+"?fields=id,username",token);
     }catch{return finish("error",{reason:"meta_authorization_required"});}
+    if(String(profile.id)!==target.externalId||String(profile.username||"").toLowerCase()!==target.username){
+      return finish("error",{reason:"reconnect_account_mismatch"});
+    }
     const sealed=sealCredential(token,key);
     await sql`
       insert into cloudent_private.api_credentials
