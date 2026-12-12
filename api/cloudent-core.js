@@ -508,6 +508,19 @@ export default async function handler(req, res) {
   const action = String(url.searchParams.get("action") || "");
 
   try {
+    if (req.method === "GET" && !resource && !action) {
+      return json(res, 200, { ok: true, service: "CloudentFlow Neon Core", backend: "neon" });
+    }
+    if (req.method === "GET" && resource === "storage-backend") {
+      const rows = await db\`select account_id, access_key_id, secret_access_key, bucket, endpoint from public.get_cloudent_r2_config()\`;
+      const configured = !!(rows[0]?.account_id && rows[0]?.access_key_id && rows[0]?.secret_access_key && rows[0]?.bucket);
+      return json(res, 200, {
+        configured,
+        provider: configured ? "r2" : "not_configured",
+        bucket: configured ? rows[0].bucket : null,
+        endpoint: configured ? rows[0].endpoint : null
+      });
+    }
     if (req.method === "GET" && resource === "queue") {
       return json(res, 200, await loadQueue(db, url));
     }
