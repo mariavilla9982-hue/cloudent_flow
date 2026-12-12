@@ -25,6 +25,9 @@
     },
     "api/recover-frame.py": {
       "maxDuration": 120
+    },
+    "api/auth-recovery.js": {
+      "maxDuration": 60
     }
   },
   "crons": [
@@ -135,5 +138,14 @@
       "source": "/metrics",
       "destination": "/api/route-guard?path=metrics"
     }
-  ]
+  ],
+  "schedules": {
+    "instagram-publish-worker": {
+      "schedule": "*/15 * * * *",
+      "timezone": "America/Recife",
+      "jitter": 15,
+      "path": "/api/auth-recovery?action=instagram-worker&mode=run",
+      "requestMethod": "GET"
+    }
+  }
 }
