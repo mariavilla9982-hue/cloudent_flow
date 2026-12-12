@@ -1,6 +1,7 @@
 import { supabaseConfig } from "../lib/supabase-config.js";
 import nativeLogin from "../lib/native-login.js";
 import { appOrigin } from "../lib/app-origins.js";
+import { hasNeonSessionCookie, isNeonAdminEmail, neonLogin, neonSession, neonLogout, neonRequestPasswordReset, neonResetPassword } from "../lib/neon-auth.js";
 
 function send(res,status,body){
   res.statusCode=status;
@@ -29,6 +30,43 @@ export default async function handler(req,res){
     }catch{return send(res,503,{ok:false,error:"shell_unavailable"});}
   }
   if(["form","form-login","owner-link"].includes(action))return nativeLogin(req,res,handler);
+
+  const body=req.body&&typeof req.body==="object"?req.body:{};
+  if(action==="login"&&isNeonAdminEmail(body.email)){
+    try{
+      const result=await neonLogin(String(body.email||""),String(body.password||""));
+      if(!result.ok)return send(res,result.status||503,{ok:false,error:result.error||"neon_auth_unavailable"});
+      res.setHeader("Set-Cookie",result.cookies);
+      return send(res,200,{ok:true,session:result.session,user_id:result.access.user_id,email:result.access.email,role:result.access.role,workspace_id:result.access.workspace_id,expires_at:result.access.expires_at});
+    }catch{return send(res,503,{ok:false,error:"neon_auth_unavailable"});}
+  }
+  if(action==="session"&&hasNeonSessionCookie(req)){
+    try{
+      const result=await neonSession(req);
+      if(!result.ok)return send(res,result.status||401,{ok:false,error:result.error||"invalid_session"});
+      res.setHeader("Set-Cookie",result.cookies);
+      return send(res,200,result.access);
+    }catch{return send(res,503,{ok:false,error:"neon_auth_unavailable"});}
+  }
+  if(action==="logout"&&hasNeonSessionCookie(req)){
+    try{
+      const result=await neonLogout(req);
+      res.setHeader("Set-Cookie",result.cookies);
+      return send(res,result.status||200,{ok:true});
+    }catch{return send(res,503,{ok:false,error:"neon_auth_unavailable"});}
+  }
+  if(action==="recover"&&isNeonAdminEmail(body.email)){
+    try{
+      const result=await neonRequestPasswordReset(String(body.email),appOrigin(req)+"/recuperar-acesso.html");
+      return send(res,result.ok?200:(result.status||503),{ok:!!result.ok,error:result.error||null});
+    }catch{return send(res,503,{ok:false,error:"recovery_unavailable"});}
+  }
+  if(action==="password"&&typeof body.token==="string"&&body.token&&typeof body.password==="string"){
+    try{
+      const result=await neonResetPassword(body.password,body.token);
+      return send(res,result.ok?200:(result.status||400),{ok:!!result.ok,error:result.error||null});
+    }catch{return send(res,503,{ok:false,error:"reset_failed"});}
+  }
   if(!["health","login","logout","session","recover","password"].includes(action))return send(res,404,{ok:false,error:"not_found"});
   if(action==="health"&&req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
   if(action!=="health"&&req.method!=="POST")return send(res,405,{ok:false,error:"method_not_allowed"});
