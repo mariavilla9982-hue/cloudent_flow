@@ -14,6 +14,8 @@ function send(res,status,body){
 
 
 const CREDENTIALS = Object.freeze({
+  meta_app_id: { provider: "instagram_meta", account: "Meta App" },
+  meta_app_secret: { provider: "instagram_meta", account: "Meta App" },
   meta_jujuh: { provider: "instagram_meta", account: "Jujuh" },
   meta_japinhahbr: { provider: "instagram_meta", account: "JapinhahBR" },
   r2_account_id: { provider: "backblaze_r2", account: "Backblaze R2" },
