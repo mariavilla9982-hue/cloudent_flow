@@ -30,6 +30,7 @@ export default async function handler(req,res){
     }catch{return send(res,503,{ok:false,error:"shell_unavailable"});}
   }
   if(["form","form-login","owner-link"].includes(action))return nativeLogin(req,res,handler);
+  if(["login","logout","session","recover","password"].includes(action)&&req.method!=="POST")return send(res,405,{ok:false,error:"method_not_allowed"});
 
   const body=req.body&&typeof req.body==="object"?req.body:{};
   if(action==="login"&&isNeonAdminEmail(body.email)){
