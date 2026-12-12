@@ -158,7 +158,7 @@ async function handleInstagramOAuthStart(req,res,body) {
     auth.searchParams.set("override_default_response_type","true");
     auth.searchParams.set("state",state);
     auth.searchParams.set("auth_type","rerequest");
-    return send(res,200,{ok:true,url:auth.toString(),redirect_uri:redirectUri,provider:"instagram_login"});
+    return send(res,200,{ok:true,url:auth.toString(),redirect_uri:redirectUri,provider:"meta_unified_login"});
   }catch(error){
     const code=String(error?.message||"");
     return send(res,503,{ok:false,error:code==="credential_missing"?"instagram_oauth_credentials_missing":"instagram_oauth_unavailable"});
