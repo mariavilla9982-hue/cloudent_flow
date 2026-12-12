@@ -12200,7 +12200,7 @@ function setSettingsTab(tab){
     settings();
     if(cloudSession)loadNotifications(true).then(settings).catch(()=>settings());
   }else if(tab==="credentials"&&cloudSession){settings();loadNeonCredentialStatus();}
-  }else if(tab==="logs"&&cloudSession)loadServerLogs().then(settings);
+  else if(tab==="logs"&&cloudSession)loadServerLogs().then(settings);
   else if(tab==="integrations"&&cloudSession)Promise.all([loadProductionData(),loadXIntegrationConfig(),loadPlatformAccounts()]).then(settings).catch(()=>settings());
   else settings();
 }
