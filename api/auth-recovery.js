@@ -3,7 +3,7 @@ import { appOrigin } from "../lib/app-origins.js";
 import { hasNeonSessionCookie, neonLogin, neonSession, neonLogout, neonRequestPasswordReset, neonResetPassword, neonHealth, isNeonAdminEmail, neonSendEmailVerificationOtp, neonVerifyEmailOtp, neonSendPasswordResetOtp, neonResetPasswordOtp } from "../lib/neon-auth.js";
 import { createCipheriv, createDecipheriv, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
-import neonCore from "../lib/neon-core.js";
+import neonCore, { runNeonInstagramWorker } from "../lib/neon-core.js";
 
 function send(res,status,body){
   res.statusCode=status;
@@ -330,6 +330,7 @@ export default async function handler(req,res){
 
   const action=String(new URL(req.url||"/","https://cloudent.invalid").searchParams.get("action")||"").trim();
   if(action==="credentials")return handleCredentials(req,res);
+  if(action==="instagram-worker")return runNeonInstagramWorker(req,res);
   if(action==="instagram-oauth-start")return handleInstagramOAuthStart(req,res,req.body&&typeof req.body==="object"?req.body:{});
   if(action==="instagram-oauth-callback")return handleInstagramOAuthCallback(req,res);
   if(action==="core")return neonCore(req,res);
