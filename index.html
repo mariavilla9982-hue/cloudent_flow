@@ -4732,8 +4732,13 @@ async function initCloud(verifiedLogin=null){
   try{
     const claims=JSON.parse(atob(String(cloudSession.access_token||"").split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
     const neonAuthUrl=String(window.CloudentConfig?.neonAuthUrl||"");
-    const neonIssuer=neonAuthUrl?new URL(neonAuthUrl).origin:"";
-    if(claims.iss!==SUPABASE_URL+"/auth/v1"&&(!neonIssuer||claims.iss!==neonIssuer))throw new Error("wrong_project");
+    const neonIssuerOrigin=neonAuthUrl?new URL(neonAuthUrl).origin:"";
+    let claimIssuerOrigin="";
+    try{claimIssuerOrigin=new URL(String(claims.iss||"")).origin}catch{}
+    const validIssuer=NEON_BACKEND
+      ?!!neonIssuerOrigin&&claimIssuerOrigin===neonIssuerOrigin
+      :claims.iss===SUPABASE_URL+"/auth/v1";
+    if(!validIssuer)throw new Error("wrong_project");
   }catch{persistCloudSession(null);return;}
 
   if(cloudSession?.expires_at && cloudSession.expires_at*1000<Date.now()+60000){
