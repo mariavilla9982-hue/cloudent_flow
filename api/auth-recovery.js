@@ -16,6 +16,11 @@ function send(res,status,body){
 const CREDENTIALS = Object.freeze({
   meta_jujuh: { provider: "instagram_meta", account: "Jujuh" },
   meta_japinhahbr: { provider: "instagram_meta", account: "JapinhahBR" },
+  r2_account_id: { provider: "backblaze_r2", account: "Backblaze R2" },
+  r2_access_key_id: { provider: "backblaze_r2", account: "Backblaze R2" },
+  r2_secret_access_key: { provider: "backblaze_r2", account: "Backblaze R2" },
+  r2_bucket: { provider: "backblaze_r2", account: "Backblaze R2" },
+  r2_endpoint: { provider: "backblaze_r2", account: "Backblaze R2" },
   runninghub_api_key: { provider: "runninghub", account: "RunningHub" }
 });
 function credentialDb() {
