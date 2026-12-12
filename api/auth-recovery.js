@@ -255,6 +255,21 @@ async function handleInstagramOAuthCallback(req,res) {
        returning id
     `;
     if(!changed[0])return finish("error",{reason:"connect_failed"});
+    const currentIntegration=await coreDb`
+      select enabled,external_account_id from public.integrations where provider='instagram' limit 1
+    `;
+    if(!currentIntegration[0]?.enabled||String(currentIntegration[0]?.external_account_id||"")===target.externalId){
+      await coreDb`
+        insert into public.integrations
+          (provider,enabled,account_label,external_account_id,config,last_verified_at,updated_at)
+        values
+          ('instagram',true,${target.username},${target.externalId},${JSON.stringify({...config,platform_account_id:state.account_id})}::jsonb,now(),now())
+        on conflict (provider) do update set
+          enabled=true,account_label=excluded.account_label,
+          external_account_id=excluded.external_account_id,config=excluded.config,
+          last_verified_at=now(),updated_at=now()
+      `;
+    }
     return finish("success",{username:target.username,account_id:state.account_id});
   }catch(error){
     console.error("neon-instagram-oauth-callback",String(error?.message||error).slice(0,180));
