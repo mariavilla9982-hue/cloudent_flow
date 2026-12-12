@@ -12129,10 +12129,13 @@ function tiktokStudioPage(){platformStudioPage("tiktok")}
 let neonCredentialStatuses={};
 let neonCredentialBackend={connected:false};
 let neonCredentialLoading=false;
+let neonInstagramValidation=null;
+let neonBackblazeValidation=null;
+let neonIntegrationValidationBusy=false;
 function neonCredentialStatusLine(key){
   const item=neonCredentialStatuses[key]||{};
-  if(item.configured&&item.valid)return '<span class="status-pill ok">Salva e validada</span>';
-  if(item.configured)return '<span class="status-pill warn">Falha ao validar</span>';
+  if(item.configured&&item.valid)return '<span class="status-pill ok">Salva no Neon</span>';
+  if(item.configured)return '<span class="status-pill warn">Falha de leitura</span>';
   return '<span class="status-pill warn">Não cadastrada</span>';
 }
 function neonCredentialsMarkup(){
@@ -12141,18 +12144,36 @@ function neonCredentialsMarkup(){
     ["meta_japinhahbr","Instagram / Meta — JapinhahBR","Token de acesso da Meta para a conta JapinhahBR","Cole aqui o token de acesso da Meta da JapinhahBR."],
     ["runninghub_api_key","RunningHub — API Key","Chave da API do RunningHub","Cole aqui a API Key do RunningHub."]
   ];
+  const r2Keys=[
+    ["r2_account_id","Account ID"],["r2_access_key_id","Access Key ID"],
+    ["r2_secret_access_key","Secret Access Key"],["r2_bucket","Bucket"],["r2_endpoint","Endpoint"]
+  ];
+  const accountResults=(neonInstagramValidation?.accounts||[]).map(a=>
+    '<div class="ui3-info-row"><span>'+esc(a.account||"Instagram")+'</span><b class="'+(a.valid?"ok":"warn")+'">'+
+    (a.valid?"Conectada e validada":esc(a.error||"Não validada"))+'</b></div>').join("");
   return `<div class="card ui3-panel">
     <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
-    <p class="muted">Cole cada credencial no campo correspondente. As chaves são criptografadas com AES-256-GCM antes de serem gravadas no Neon. O CloudentFlow nunca devolve o valor salvo ao navegador.</p>
+    <p class="muted">As chaves migradas ficam criptografadas no Neon. Os valores nunca são devolvidos ao navegador.</p>
     <div class="ui3-settings-grid">${fields.map(([key,title,sub,placeholder])=>`
       <section class="card ui3-panel">
         <div class="ui3-panel-head"><div><span>${esc(sub)}</span><h3>${esc(title)}</h3></div>${neonCredentialStatusLine(key)}</div>
-        <div class="field"><label for="${key}_input"> ${esc(title)} </label><input id="${key}_input" type="password" autocomplete="new-password" spellcheck="false" placeholder="${esc(placeholder)}"></div>
+        <div class="field"><label for="${key}_input">${esc(title)}</label><input id="${key}_input" type="password" autocomplete="new-password" spellcheck="false" placeholder="${esc(placeholder)}"></div>
         <div class="toolbar"><button class="btn primary" onclick="saveNeonCredential('${key}',this)">Salvar no Neon</button></div>
         <small class="muted">${neonCredentialStatuses[key]?.updated_at?"Última atualização: "+esc(new Date(neonCredentialStatuses[key].updated_at).toLocaleString("pt-BR")):"Nenhuma chave salva ainda."}</small>
       </section>`).join("")}</div>
-    <div class="toolbar" style="margin-top:14px"><button class="btn" onclick="loadNeonCredentialStatus(true,this)">↻ Validar conexão e chaves</button><span class="muted">${neonCredentialLoading?"Validando…":neonCredentialBackend.connected?"Banco reserva acessível.":"Aguardando validação do banco."}</span></div>
-    <p class="note">Importante: este painel guarda as credenciais no banco reserva. Ele não troca automaticamente os tokens usados pelas rotinas ativas do Instagram ou RunningHub.</p>
+    <section class="card ui3-panel" style="margin-top:14px">
+      <div class="ui3-panel-head"><div><span>Armazenamento de mídia</span><h3>Backblaze B2</h3></div><span class="status-pill ${neonBackblazeValidation?.verified?"ok":"warn"}">${neonBackblazeValidation?.verified?"Conexão testada":r2Keys.every(([key])=>neonCredentialStatuses[key]?.configured)?"Credenciais migradas":"Credenciais incompletas"}</span></div>
+      <div class="ui3-info-rows">${r2Keys.map(([key,label])=>'<div class="ui3-info-row"><span>'+label+'</span>'+neonCredentialStatusLine(key)+'</div>').join("")}</div>
+      <div class="toolbar" style="margin-top:12px"><button class="btn" onclick="validateNeonBackblaze(this)" ${neonIntegrationValidationBusy?"disabled":""}>Testar acesso ao bucket</button>
+      <span class="muted">${neonBackblazeValidation?.verified?"Listagem de bucket autorizada.":neonBackblazeValidation?.error?"Falha no teste de armazenamento.":"Ainda não testado."}</span></div>
+    </section>
+    <section class="card ui3-panel" style="margin-top:14px">
+      <div class="ui3-panel-head"><div><span>Meta · Instagram Login</span><h3>Contas de publicação</h3></div><span class="status-pill ${neonInstagramValidation?.ok?"ok":"warn"}">${neonInstagramValidation?.ok?"Contas validadas": "Aguardando validação"}</span></div>
+      <div class="toolbar"><button class="btn primary" onclick="validateNeonInstagramAccounts(this)" ${neonIntegrationValidationBusy?"disabled":""}>Validar e conectar Jujuh e JapinhahBR</button></div>
+      <div class="ui3-info-rows">${accountResults||'<div class="ui3-info-row"><span>Jujuh e JapinhahBR</span><b>Tokens guardados; validação pendente.</b></div>'}</div>
+      <p class="note">O teste consulta o perfil profissional e o limite de publicação na API oficial. Não publica nenhum Reel.</p>
+    </section>
+    <div class="toolbar" style="margin-top:14px"><button class="btn" onclick="loadNeonCredentialStatus(true,this)">↻ Atualizar status das chaves</button><span class="muted">${neonCredentialLoading?"Validando…":neonCredentialBackend.connected?"Cofre Neon acessível.":"Aguardando validação do banco."}</span></div>
   </div>`;
 }
 async function loadNeonCredentialStatus(refresh=false,button=null){
@@ -12188,6 +12209,46 @@ async function saveNeonCredential(key,button){
     toast("Chave salva e criptografada no Neon.","ok");
   }catch(error){toast(error.message,"err");}
   finally{actionButtonBusy(button,false);}
+}
+
+async function validateNeonInstagramAccounts(button=null){
+  if(neonIntegrationValidationBusy)return;
+  neonIntegrationValidationBusy=true;
+  if(button)actionButtonBusy(button,true,"Validando Meta…");
+  try{
+    const result=await cloudFetch("?resource=instagram-validate",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    neonInstagramValidation=result;
+    await loadPlatformAccounts();
+    await loadNeonCredentialStatus();
+    const valid=(result.accounts||[]).filter(x=>x.valid).length;
+    toast(valid===2?"Jujuh e JapinhahBR conectadas e validadas.":"Validação concluída: "+valid+"/2 contas conectadas.",valid===2?"ok":"warn");
+  }catch(error){
+    neonInstagramValidation={ok:false,accounts:[],error:error.message};
+    toast("Instagram: "+error.message,"err");
+  }finally{
+    neonIntegrationValidationBusy=false;
+    if(button)actionButtonBusy(button,false);
+    if(currentPage==="settings"&&settingsTab==="credentials")settings();
+  }
+}
+async function validateNeonBackblaze(button=null){
+  if(neonIntegrationValidationBusy)return;
+  neonIntegrationValidationBusy=true;
+  if(button)actionButtonBusy(button,true,"Testando bucket…");
+  try{
+    const result=await cloudFetch("?resource=storage-backend",{method:"POST"});
+    neonBackblazeValidation=result;
+    storageBackend={...storageBackend,...result};
+    if(result.verified)toast("Backblaze B2 testado com sucesso.","ok");
+    else toast("Backblaze: as chaves estão no Neon, mas o bucket não autorizou a consulta.","warn");
+  }catch(error){
+    neonBackblazeValidation={verified:false,error:error.message};
+    toast("Backblaze: "+error.message,"err");
+  }finally{
+    neonIntegrationValidationBusy=false;
+    if(button)actionButtonBusy(button,false);
+    if(currentPage==="settings"&&settingsTab==="credentials")settings();
+  }
 }
 function setSettingsTab(tab){
   settingsTab=tab;
