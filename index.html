@@ -4497,6 +4497,7 @@ const navItems=[
 let SUPABASE_URL=window.CloudentConfig?.supabaseUrl||"";
 let SUPABASE_KEY=window.CloudentConfig?.publishableKey||"";
 let EDGE_URL=SUPABASE_URL+"/functions/v1/cloudent-api";
+let NEON_BACKEND=false, NEON_CORE_URL="/api/cloudent-core";
 let IG_CONNECT_URL=SUPABASE_URL+"/functions/v1/instagram-connect";
 let IG_METRICS_URL=SUPABASE_URL+"/functions/v1/instagram-metrics-today";
 let IG_STATUS_URL=SUPABASE_URL+"/functions/v1/instagram-status";
@@ -4514,11 +4515,21 @@ async function loadCloudConfig(){
       script?.addEventListener("load",loaded,{once:true});
       script?.addEventListener("error",failed,{once:true});
       if(!script)failed();
+      if(script?.dataset.loaded==="true"||window.CloudentConfig)finish();
     });
   }
-  const config=window.CloudentConfig;
-  if(!config?.supabaseUrl||!config.publishableKey)throw new Error("Configuração de acesso indisponível. Atualize a página.");
-  SUPABASE_URL=config.supabaseUrl;SUPABASE_KEY=config.publishableKey;
+  const config=window.CloudentConfig||{};
+  NEON_BACKEND=config.backend==="neon";
+  NEON_CORE_URL=String(config.coreApiUrl||"/api/cloudent-core");
+  SUPABASE_URL=String(config.supabaseUrl||"").replace(/\/$/,"");
+  SUPABASE_KEY=String(config.publishableKey||"");
+  if(NEON_BACKEND){
+    if(!config.neonAuthUrl||config.databaseConfigured!==true)
+      throw new Error("O acesso Neon ainda não está completo no servidor.");
+    EDGE_URL="";
+    return;
+  }
+  if(!SUPABASE_URL||!SUPABASE_KEY)throw new Error("Configuração de acesso indisponível. Atualize a página.");
   EDGE_URL=SUPABASE_URL+"/functions/v1/cloudent-api";
   IG_CONNECT_URL=SUPABASE_URL+"/functions/v1/instagram-connect";
   IG_METRICS_URL=SUPABASE_URL+"/functions/v1/instagram-metrics-today";
@@ -4771,8 +4782,17 @@ async function initCloud(verifiedLogin=null){
   }
   const initialRoute=({"/x-studio":"xStudio","/calendar":"calendar","/production":"production","/face-swap":"faceSwap","/settings":"settings","/dashboard":"dashboard","/metrics":"metrics"})[location.pathname];
   if(initialRoute&&canAccessPage(initialRoute))currentPage=initialRoute;
-  await withTimeout(testBackend(),12000,"conexão com servidor").catch(()=>{backendOnline=false});
+  else if(NEON_BACKEND)currentPage="calendar";
+  await withTimeout(testBackend(),10000,"conexão com servidor").catch(()=>{backendOnline=false});
   if(!backendOnline)return;
+
+  if(NEON_BACKEND){
+    await withTimeout(loadPlatformAccounts(),6000,"contas").catch(error=>console.warn("Contas Neon indisponíveis:",error));
+    await Promise.allSettled([
+      withTimeout(syncFromBackend(),9000,"Agenda Neon")
+    ]);
+    return;
+  }
 
   await withTimeout(loadPlatformAccounts(),4500,"contas").catch(error=>console.warn("Accounts unavailable during boot:",error));
   await Promise.allSettled([
@@ -4802,8 +4822,17 @@ async function loadDeferredCloudData(){
 }
 async function cloudFetch(path="",options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
-  const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
-  const res=await fetch(EDGE_URL+path,{...options,headers});
+  const headers={...(options.headers||{})};
+  let endpoint;
+  if(NEON_BACKEND){
+    endpoint=NEON_CORE_URL+path;
+    headers.Authorization="Bearer "+cloudSession.access_token;
+  }else{
+    endpoint=EDGE_URL+path;
+    headers.Authorization="Bearer "+cloudSession.access_token;
+    headers.apikey=SUPABASE_KEY;
+  }
+  const res=await fetch(endpoint,{...options,headers,credentials:"same-origin",cache:"no-store"});
   if(res.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
   let data=null;try{data=await res.json()}catch{}
   if(!res.ok)throw new Error(responseErrorMessage(data,res.status));
@@ -12691,39 +12720,38 @@ function renderAll(){
 }
 
 async function init(){
-  applySidebarState();
-  nav();
-  bindSidebarHover();
-  renderAll();
-  syncMobileChrome();
-  document.body.classList.add("booting");
-  openDB().catch(err=>console.warn("IndexedDB unavailable:",err));
-
   const bootFailsafe=setTimeout(()=>{
-    if(!cloudLoading)return;
     cloudLoading=false;
     document.body.classList.remove("booting");
-    renderAll();
-  },5500);
-
+    try{syncAuthGate();renderAll()}catch(error){console.error("CloudentFlow boot failsafe:",error)}
+  },8000);
   try{
-    await withTimeout(initCloud(),20000,"inicialização");
+    applySidebarState();
+    nav();
+    bindSidebarHover();
+    syncMobileChrome();
+    document.body.classList.add("booting");
+    renderAll();
+    openDB().catch(err=>console.warn("IndexedDB unavailable:",err));
+    await withTimeout(initCloud(),16000,"inicialização");
   }catch(err){
-    console.warn("Cloud boot continued in background:",err);
+    console.error("CloudentFlow startup:",err);
+    if(!cloudAccess)setLoginMessage(err?.message||"Não foi possível iniciar o CloudentFlow. Atualize a página.","error");
   }finally{
     clearTimeout(bootFailsafe);
     cloudLoading=false;
     document.body.classList.remove("booting");
-    syncAuthGate();
-    renderAll();
+    try{syncAuthGate();renderAll()}catch(error){console.error("CloudentFlow final render:",error)}
   }
 
-  if(cloudAccess?.role==='admin')await handleInstagramOAuthReturn().catch(err=>console.warn("Instagram OAuth return:",err));
-  await handleXOAuthReturn().catch(err=>console.warn("X OAuth return:",err));
+  if(!NEON_BACKEND&&cloudAccess?.role==="admin")await handleInstagramOAuthReturn().catch(err=>console.warn("Instagram OAuth return:",err));
+  if(!NEON_BACKEND)await handleXOAuthReturn().catch(err=>console.warn("X OAuth return:",err));
 
-  const runDeferred=()=>loadDeferredCloudData();
-  if("requestIdleCallback" in window)requestIdleCallback(runDeferred,{timeout:1500});
-  else setTimeout(runDeferred,250);
+  if(!NEON_BACKEND){
+    const runDeferred=()=>loadDeferredCloudData();
+    if("requestIdleCallback" in window)requestIdleCallback(runDeferred,{timeout:1500});
+    else setTimeout(runDeferred,250);
+  }
 
   const quickPicker=$("#videoPicker");
   if(quickPicker)quickPicker.onchange=()=>handleQuickSlotVideo(quickPicker);
