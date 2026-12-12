@@ -1,6 +1,6 @@
 import nativeLogin from "../lib/native-login.js";
 import { appOrigin } from "../lib/app-origins.js";
-import { hasNeonSessionCookie, neonLogin, neonSession, neonLogout, neonRequestPasswordReset, neonResetPassword, neonHealth } from "../lib/neon-auth.js";
+import { hasNeonSessionCookie, neonLogin, neonSession, neonLogout, neonRequestPasswordReset, neonResetPassword, neonHealth, isNeonAdminEmail, neonSendEmailVerificationOtp, neonVerifyEmailOtp, neonSendPasswordResetOtp, neonResetPasswordOtp } from "../lib/neon-auth.js";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import neonCore from "../lib/neon-core.js";
@@ -110,6 +110,35 @@ export default async function handler(req,res){
   if(["login","logout","session","recover","password"].includes(action)&&req.method!=="POST")return send(res,405,{ok:false,error:"method_not_allowed"});
 
   const body=req.body&&typeof req.body==="object"?req.body:{};
+
+  const otpActions=["otp-send-verification","otp-verify-email","otp-send-password-reset","otp-reset-password"];
+  if(otpActions.includes(action)){
+    if(req.method!=="POST")return send(res,405,{ok:false,error:"method_not_allowed"});
+    if(!credentialSameOrigin(req))return send(res,403,{ok:false,error:"origin_not_allowed"});
+    const email=String(body.email||"").trim();
+    if(!isNeonAdminEmail(email))return send(res,404,{ok:false,error:"not_found"});
+    try{
+      let result;
+      if(action==="otp-send-verification"){
+        result=await neonSendEmailVerificationOtp(email);
+      }else if(action==="otp-verify-email"){
+        const otp=String(body.otp||"").trim();
+        if(!/^\\d{6,8}$/.test(otp))return send(res,400,{ok:false,error:"invalid_code"});
+        result=await neonVerifyEmailOtp(email,otp);
+      }else if(action==="otp-send-password-reset"){
+        result=await neonSendPasswordResetOtp(email);
+      }else{
+        const otp=String(body.otp||"").trim();
+        const password=String(body.password||"");
+        if(!/^\\d{6,8}$/.test(otp)||password.length<8||password.length>128)
+          return send(res,400,{ok:false,error:"invalid_reset_data"});
+        result=await neonResetPasswordOtp(email,otp,password);
+      }
+      return send(res,result.ok?200:(result.status||503),{ok:!!result.ok,error:result.error||null});
+    }catch{
+      return send(res,503,{ok:false,error:"neon_auth_unavailable"});
+    }
+  }
 
   if(action==="health"){
     const health=await neonHealth();
