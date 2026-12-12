@@ -12088,6 +12088,69 @@ function xStudioPage(force=false){
 
 function tiktokStudioPage(){platformStudioPage("tiktok")}
 
+let neonCredentialStatuses={};
+let neonCredentialBackend={connected:false};
+let neonCredentialLoading=false;
+function neonCredentialStatusLine(key){
+  const item=neonCredentialStatuses[key]||{};
+  if(item.configured&&item.valid)return '<span class="status-pill ok">Salva e validada</span>';
+  if(item.configured)return '<span class="status-pill warn">Falha ao validar</span>';
+  return '<span class="status-pill warn">Não cadastrada</span>';
+}
+function neonCredentialsMarkup(){
+  const fields=[
+    ["meta_jujuh","Instagram / Meta — Jujuh","Token de acesso da Meta para a conta Jujuh","Cole aqui o token de acesso da Meta da Jujuh."],
+    ["meta_japinhahbr","Instagram / Meta — JapinhahBR","Token de acesso da Meta para a conta JapinhahBR","Cole aqui o token de acesso da Meta da JapinhahBR."],
+    ["runninghub_api_key","RunningHub — API Key","Chave da API do RunningHub","Cole aqui a API Key do RunningHub."]
+  ];
+  return `<div class="card ui3-panel">
+    <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
+    <p class="muted">Cole cada credencial no campo correspondente. As chaves são criptografadas com AES-256-GCM antes de serem gravadas no Neon. O CloudentFlow nunca devolve o valor salvo ao navegador.</p>
+    <div class="ui3-settings-grid">${fields.map(([key,title,sub,placeholder])=>`
+      <section class="card ui3-panel">
+        <div class="ui3-panel-head"><div><span>${esc(sub)}</span><h3>${esc(title)}</h3></div>${neonCredentialStatusLine(key)}</div>
+        <div class="field"><label for="${key}_input"> ${esc(title)} </label><input id="${key}_input" type="password" autocomplete="new-password" spellcheck="false" placeholder="${esc(placeholder)}"></div>
+        <div class="toolbar"><button class="btn primary" onclick="saveNeonCredential('${key}',this)">Salvar no Neon</button></div>
+        <small class="muted">${neonCredentialStatuses[key]?.updated_at?"Última atualização: "+esc(new Date(neonCredentialStatuses[key].updated_at).toLocaleString("pt-BR")):"Nenhuma chave salva ainda."}</small>
+      </section>`).join("")}</div>
+    <div class="toolbar" style="margin-top:14px"><button class="btn" onclick="loadNeonCredentialStatus(true,this)">↻ Validar conexão e chaves</button><span class="muted">${neonCredentialLoading?"Validando…":neonCredentialBackend.connected?"Banco reserva acessível.":"Aguardando validação do banco."}</span></div>
+    <p class="note">Importante: este painel guarda as credenciais no banco reserva. Ele não troca automaticamente os tokens usados pelas rotinas ativas do Instagram ou RunningHub.</p>
+  </div>`;
+}
+async function loadNeonCredentialStatus(refresh=false,button=null){
+  if(neonCredentialLoading)return;
+  neonCredentialLoading=true;
+  if(button)actionButtonBusy(button,true,"Validando…");
+  try{
+    const response=await fetch("/api/credentials",{method:"GET",credentials:"same-origin",cache:"no-store"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||"Não foi possível validar o banco reserva.");
+    neonCredentialBackend={connected:!!data.connected};
+    neonCredentialStatuses=data.credentials||{};
+  }catch(error){
+    neonCredentialBackend={connected:false,error:error.message};
+    if(refresh)toast("Neon: "+error.message,"err");
+  }finally{
+    neonCredentialLoading=false;
+    if(button)actionButtonBusy(button,false);
+    if(currentPage==="settings"&&settingsTab==="credentials")settings();
+  }
+}
+async function saveNeonCredential(key,button){
+  const input=document.getElementById(key+"_input");
+  const secret=String(input?.value||"").trim();
+  if(!secret){toast("Cole a chave antes de salvar.","warn");return;}
+  actionButtonBusy(button,true,"Criptografando e salvando…");
+  try{
+    const response=await fetch("/api/credentials",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({key,secret})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||"Falha ao salvar a credencial.");
+    if(input)input.value="";
+    await loadNeonCredentialStatus();
+    toast("Chave salva e criptografada no Neon.","ok");
+  }catch(error){toast(error.message,"err");}
+  finally{actionButtonBusy(button,false);}
+}
 function setSettingsTab(tab){
   settingsTab=tab;
   if(tab==="expenses"){
@@ -12098,6 +12161,7 @@ function setSettingsTab(tab){
   }else if(tab==="notifications"){
     settings();
     if(cloudSession)loadNotifications(true).then(settings).catch(()=>settings());
+  }else if(tab==="credentials"&&cloudSession){settings();loadNeonCredentialStatus();}
   }else if(tab==="logs"&&cloudSession)loadServerLogs().then(settings);
   else if(tab==="integrations"&&cloudSession)Promise.all([loadProductionData(),loadXIntegrationConfig(),loadPlatformAccounts()]).then(settings).catch(()=>settings());
   else settings();
@@ -12389,7 +12453,7 @@ function settings(){
   const rhReady=!!(rh.enabled&&rhMapped&&rhCfg.apiKeyConfigured);
   const a=automationData||{settings:{},workers:[]};
   const cfg=a.settings?.automation||{},smart=a.settings?.smart_scheduler||{};
-  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["automation","Automação"],["logs","Logs"]];
+  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["credentials","Chaves de API"],["automation","Automação"],["logs","Logs"]];
   let body="";
 
   if(settingsTab==="general"){
@@ -12580,6 +12644,8 @@ function settings(){
         </div>
       </div>
     </div>`;
+  }else if(settingsTab==="credentials"){
+    body=neonCredentialsMarkup();
   }else if(settingsTab==="automation"){
     body=`<div class="card ui3-panel"><div class="ui3-panel-head"><div><span>Automação</span><h3>Resumo</h3></div></div>
       <div class="ui3-info-rows"><div><span>Publicação 24/7</span><b>Ativa</b></div><div><span>Coleta automática</span><b>30m · 2h · 6h · 24h · 48h</b></div><div><span>Calendário automático</span><b>${cfg.autoOptimizeCalendar!==false?"Ativo":"Pausado"}</b></div><div><span>Smart Scheduler</span><b>${smart.enabled!==false?"Ativo":"Pausado"}</b></div></div>
