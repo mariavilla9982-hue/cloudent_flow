@@ -12140,6 +12140,8 @@ function neonCredentialStatusLine(key){
 }
 function neonCredentialsMarkup(){
   const fields=[
+    ["meta_app_id","Meta — App ID","Identificador do aplicativo Meta","Cole o App ID do Meta Developers."],
+    ["meta_app_secret","Meta — App Secret","Chave secreta do aplicativo Meta","Cole o App Secret do Meta Developers."],
     ["meta_jujuh","Instagram / Meta — Jujuh","Token de acesso da Meta para a conta Jujuh","Cole aqui o token de acesso da Meta da Jujuh."],
     ["meta_japinhahbr","Instagram / Meta — JapinhahBR","Token de acesso da Meta para a conta JapinhahBR","Cole aqui o token de acesso da Meta da JapinhahBR."],
     ["runninghub_api_key","RunningHub — API Key","Chave da API do RunningHub","Cole aqui a API Key do RunningHub."]
@@ -12153,7 +12155,7 @@ function neonCredentialsMarkup(){
     (a.valid?"Conectada e validada":esc(a.error||"Não validada"))+'</b></div>').join("");
   return `<div class="card ui3-panel">
     <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
-    <p class="muted">As chaves migradas ficam criptografadas no Neon. Os valores nunca são devolvidos ao navegador.</p>
+    <p class="muted">O App ID, App Secret e tokens ficam criptografados no Neon. Os valores nunca são devolvidos ao navegador. O cadastro do App ID/Secret é a etapa de credenciais; a rota de reconexão OAuth da Meta ainda precisa ser migrada antes de autorizar novas contas por esse aplicativo.</p>
     <div class="ui3-settings-grid">${fields.map(([key,title,sub,placeholder])=>`
       <section class="card ui3-panel">
         <div class="ui3-panel-head"><div><span>${esc(sub)}</span><h3>${esc(title)}</h3></div>${neonCredentialStatusLine(key)}</div>
