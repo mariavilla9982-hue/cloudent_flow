@@ -12165,8 +12165,6 @@ function neonCredentialsMarkup(){
   const fields=[
     ["meta_app_id","Meta — App ID","Identificador do aplicativo Meta","Cole o App ID do Meta Developers."],
     ["meta_app_secret","Meta — App Secret","Chave secreta do aplicativo Meta","Cole o App Secret do Meta Developers."],
-    ["meta_jujuh","Instagram / Meta — Jujuh","Token de acesso da Meta para a conta Jujuh","Cole aqui o token de acesso da Meta da Jujuh."],
-    ["meta_japinhahbr","Instagram / Meta — JapinhahBR","Token de acesso da Meta para a conta JapinhahBR","Cole aqui o token de acesso da Meta da JapinhahBR."],
     ["runninghub_api_key","RunningHub — API Key","Chave da API do RunningHub","Cole aqui a API Key do RunningHub."]
   ];
   const r2Keys=[
@@ -12178,7 +12176,7 @@ function neonCredentialsMarkup(){
     (a.valid?"Conectada e validada":esc(a.error||"Não validada"))+'</b></div>').join("");
   return `<div class="card ui3-panel">
     <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
-    <p class="muted">O App ID, App Secret e tokens ficam criptografados no Neon. Os valores nunca são devolvidos ao navegador. O cadastro do App ID/Secret é a etapa de credenciais; a rota de reconexão OAuth da Meta ainda precisa ser migrada antes de autorizar novas contas por esse aplicativo.</p>
+    <p class="muted">Cadastre somente o App ID e o App Secret. O CloudentFlow obtém e renova os tokens individuais de Jujuh e JapinhahBR pelo login oficial do Instagram e os guarda criptografados no Neon. Não é necessário colar tokens individuais.</p>
     <div class="ui3-settings-grid">${fields.map(([key,title,sub,placeholder])=>`
       <section class="card ui3-panel">
         <div class="ui3-panel-head"><div><span>${esc(sub)}</span><h3>${esc(title)}</h3></div>${neonCredentialStatusLine(key)}</div>
@@ -12193,10 +12191,16 @@ function neonCredentialsMarkup(){
       <span class="muted">${neonBackblazeValidation?.verified?"Listagem de bucket autorizada.":neonBackblazeValidation?.error?"Falha no teste de armazenamento.":"Ainda não testado."}</span></div>
     </section>
     <section class="card ui3-panel" style="margin-top:14px">
-      <div class="ui3-panel-head"><div><span>Meta · Instagram Login</span><h3>Contas de publicação</h3></div><span class="status-pill ${neonInstagramValidation?.ok?"ok":"warn"}">${neonInstagramValidation?.ok?"Contas validadas": "Aguardando validação"}</span></div>
-      <div class="toolbar"><button class="btn primary" onclick="validateNeonInstagramAccounts(this)" ${neonIntegrationValidationBusy?"disabled":""}>Validar e conectar Jujuh e JapinhahBR</button></div>
+      <div class="ui3-panel-head"><div><span>Meta · Instagram Login</span><h3>Contas de publicação</h3></div><span class="status-pill ${neonInstagramValidation?.ok?"ok":"warn"}">${neonInstagramValidation?.ok?"Tokens válidos": "Autorização necessária"}</span></div>
+      <p class="muted">Conecte cada conta uma vez. A Meta entrega o token ao CloudentFlow automaticamente; nenhum token individual precisa ser copiado.</p>
+      <div class="toolbar">
+        <button class="btn primary" onclick="connectInstagram('c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a',null,'accounts')">Autorizar Jujuh</button>
+        <button class="btn primary" onclick="connectInstagram('baab42af-479d-4501-88d6-598be5c4e768',null,'accounts')">Autorizar JapinhahBR</button>
+        <button class="btn" onclick="validateNeonInstagramAccounts(this)" ${neonIntegrationValidationBusy?"disabled":""}>Testar tokens salvos</button>
+      </div>
       <div class="ui3-info-rows">${accountResults||'<div class="ui3-info-row"><span>Jujuh e JapinhahBR</span><b>Tokens guardados; validação pendente.</b></div>'}</div>
-      <p class="note">O teste consulta o perfil profissional e o limite de publicação na API oficial. Não publica nenhum Reel.</p>
+      <div class="ui3-info-row"><span>URI de redirecionamento Meta</span><code id="instagramOAuthRedirectUri">${esc(location.origin+"/api/auth-recovery?action=instagram-oauth-callback")}</code><button class="btn btn-sm" onclick="copyInstagramOAuthRedirectUri()">Copiar URI</button></div>
+      <p class="note">Cadastre essa URI em Meta Developers → Instagram → Instagram Login → Valid OAuth Redirect URIs. A autorização não publica nenhum Reel.</p>
     </section>
     <div class="toolbar" style="margin-top:14px"><button class="btn" onclick="loadNeonCredentialStatus(true,this)">↻ Atualizar status das chaves</button><span class="muted">${neonCredentialLoading?"Validando…":neonCredentialBackend.connected?"Cofre Neon acessível.":"Aguardando validação do banco."}</span></div>
   </div>`;
@@ -12236,6 +12240,11 @@ async function saveNeonCredential(key,button){
   finally{actionButtonBusy(button,false);}
 }
 
+async function copyInstagramOAuthRedirectUri(){
+  const uri=location.origin+"/api/auth-recovery?action=instagram-oauth-callback";
+  try{await navigator.clipboard.writeText(uri);toast("URI de redirecionamento copiada.","ok")}
+  catch{toast("Não consegui copiar a URI. Selecione e copie o endereço exibido.","warn")}
+}
 async function validateNeonInstagramAccounts(button=null){
   if(neonIntegrationValidationBusy)return;
   neonIntegrationValidationBusy=true;
