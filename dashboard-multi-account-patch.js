@@ -22,7 +22,7 @@
   }
   function accounts(){
     if(!permitted()||!Array.isArray(platformAccounts))return [];
-    return platformAccounts.filter(a=>a.platform==='instagram'&&a.enabled===true).map(account=>({
+    return platformAccounts.filter(a=>a.platform==='instagram').map(account=>({
       ...account,displayName:identities.find(identity=>identity.id===account.id)?.name||account.account_label||'Instagram'
     }));
   }
@@ -55,9 +55,26 @@
     if(pending.has(requestKey))return pending.get(requestKey);
     const task=(async()=>{
       try{
-        const endpoint=kind==='media'?IG_METRICS_URL:IG_FOLLOWERS_STATUS_URL;
-        // Account insights use the server five-minute cache; no media scans or jobs.
-        const result=await edgeFetch(endpoint+'?timezone=America/Sao_Paulo&days='+(kind==='media'?days:1)+(kind==='media'?'&summary=1':'')+'&account_id='+encodeURIComponent(id),{method:'GET'});
+        let result;
+        if(kind==='media'){
+          const stored=await cloudFetch('?resource=dashboard-metrics&days='+encodeURIComponent(days));
+          if(!currentRequest(key,epoch,id))return;
+          const accountRow=(stored?.accounts||[]).find(row=>String(row.account_id)===id);
+          if(!accountRow)throw new Error('account_metrics_not_found');
+          result={
+            ok:true,account_id:id,media:[],
+            summary:{
+              available:Number(accountRow.media_count||0)>0,
+              views:Number(accountRow.views||0),reels:Number(accountRow.reels||0),
+              stories:Number(accountRow.stories||0),since:expectedSince(days),
+              until:new Date().toISOString(),source:'neon_snapshot',
+              media_count:Number(accountRow.media_count||0)
+            },
+            last_collected_at:accountRow.last_collected_at||null
+          };
+        }else{
+          result=await edgeFetch(IG_FOLLOWERS_STATUS_URL+'?timezone=America/Sao_Paulo&days=1&account_id='+encodeURIComponent(id),{method:'GET'});
+        }
         if(!currentRequest(key,epoch,id))return;
         if(!result||result.ok===false||String(result.account_id)!==id||(kind==='media'&&(!Array.isArray(result.media)||typeof result.summary?.available!=='boolean'||!matchingPeriod(result,days))))throw new Error('invalid_account_metrics');
         cache.set(cacheId,{data:result,error:!!result.error,loadedAt:Date.now()});

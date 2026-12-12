@@ -3071,6 +3071,21 @@ body.auth-checking .auth-boot{display:grid}
 }
 
 
+
+/* Integration key vault */
+.vault-intro{margin-bottom:14px;border-color:#353535;background:linear-gradient(180deg,#151515,#101010)}
+.vault-intro p{max-width:1000px;line-height:1.6;color:#c1c1c1}
+.vault-intro .note{color:#9b9b9b}
+.vault-grid{align-items:start}
+.vault-card{min-width:0}
+.vault-card .ui3-info-rows{margin:12px 0}
+.vault-card .ui3-info-rows b{font-size:12px;overflow-wrap:anywhere}
+.vault-card .runninghub-settings-grid{margin:12px 0;gap:10px}
+.vault-card .field input{width:100%;min-width:0}
+.vault-card .vault-actions{margin-top:14px}
+.vault-card .note{display:block;min-height:18px;margin-top:10px;line-height:1.5}
+@media(max-width:760px){.vault-card .vault-actions{display:grid;grid-template-columns:1fr 1fr}.vault-card .vault-actions .btn:first-child{grid-column:1/-1}}
+
 /* ===== CloudentFlow SaaS Brand System — 29/09/2026 ===== */
 .cloudent-mark-svg{width:100%;height:100%;display:block;overflow:visible}
 .cloudent-brand-mark,.mobile-logo,.auth-boot-mark,.login-brand-mark{
@@ -4721,6 +4736,7 @@ function responseErrorMessage(data,status){
   return friendlyCloudentError("",status);
 }
 let cloudAccess=null;
+let integrationVaultState={};
 function canAccessPage(id){return cloudAccess?.role==="admin"||(cloudAccess?.role==="x_user"&&id==="xStudio");}
 function deniedPage(){document.querySelectorAll(".page").forEach(el=>el.classList.add("hidden"));let el=document.getElementById("accessDenied");if(!el){el=document.createElement("section");el.id="accessDenied";el.className="card";document.getElementById("xStudio").parentElement.appendChild(el);}el.hidden=false;el.innerHTML=`<h2>Acesso negado</h2><p>Você não tem permissão para acessar esta área.</p><button class="btn" onclick="document.getElementById('accessDenied').hidden=true;showPage('xStudio')">Abrir X Studio</button>`;}
 async function initCloud(verifiedLogin=null){
@@ -4777,6 +4793,9 @@ async function initCloud(verifiedLogin=null){
   }
   const initialRoute=({"/x-studio":"xStudio","/calendar":"calendar","/production":"production","/face-swap":"faceSwap","/settings":"settings","/dashboard":"dashboard","/metrics":"metrics"})[location.pathname];
   if(initialRoute&&canAccessPage(initialRoute))currentPage=initialRoute;
+  // Reveal the selected workspace page as soon as identity is verified.
+  // Backend health is checked below, but an unavailable worker must never leave a blank shell.
+  showPage(currentPage);
   await withTimeout(testBackend(),12000,"conexão com servidor").catch(()=>{backendOnline=false});
   if(!backendOnline)return;
 
@@ -4806,11 +4825,95 @@ async function loadDeferredCloudData(){
     if(currentPage==="overview")renderAll();
   }catch{}
 }
+async function cloudNeonReadFallback(path,retry=true){
+  const query=String(path||"").replace(/^.*?\?/,"");
+  const params=new URLSearchParams(query);
+  const resource=params.get("resource")||"";
+  const readable=["","platform-accounts","queue","production","face-swap","image-pipeline","image-pipeline-characters","image-pipeline-genjutsu-models","dashboard-metrics","automation"];
+  if(!readable.includes(resource))return {handled:false};
+  const target="/api/auth-recovery?action=neon-read"+(params.toString()?"&"+params.toString():"");
+  const fallback=await fetch(target,{method:"GET",headers:{Authorization:"Bearer "+cloudSession.access_token},cache:"no-store"});
+  let fallbackData=null;try{fallbackData=await fallback.json()}catch{}
+  if(fallback.status===401&&retry&&await refreshCloudSession())return {handled:true,retry:true};
+  if(!fallback.ok)throw new Error(responseErrorMessage(fallbackData,fallback.status));
+  return {handled:true,data:fallbackData};
+}
+async function cloudNeonWriteFallback(path,options){
+  let url;try{url=new URL(String(path||""),location.origin)}catch{return {handled:false}}
+  if(url.searchParams.get("action")!=="schedule"||!["PATCH","DELETE"].includes(String(options.method||"GET").toUpperCase()))return {handled:false};
+  const response=await fetch("/api/auth-recovery?action=neon-write",{method:String(options.method||"PATCH").toUpperCase(),headers:{"Content-Type":"application/json",Authorization:"Bearer "+cloudSession.access_token},body:options.body||"{}",cache:"no-store"});
+  let data=null;try{data=await response.json()}catch{}
+  if(!response.ok)throw new Error(responseErrorMessage(data,response.status));
+  return {handled:true,data};
+}
+async function cloudNeonPipelineWriteFallback(path,options){
+  let url;try{url=new URL(String(path||""),location.origin)}catch{return {handled:false}}
+  const action=url.searchParams.get("action");
+  const method=String(options.method||"GET").toUpperCase();
+  if(!((action==="image-pipeline-priority"&&method==="PATCH")||(action==="image-pipeline-job"&&method==="DELETE")||(action==="production-schedule"&&method==="POST")))return {handled:false};
+  const endpoint="/api/auth-recovery?action=neon-pipeline-write&pipeline_action="+encodeURIComponent(action);
+  const response=await fetch(endpoint,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+cloudSession.access_token},body:options.body||"{}",cache:"no-store"});
+  let data=null;try{data=await response.json()}catch{}
+  if(!response.ok)throw new Error(responseErrorMessage(data,response.status));
+  return {handled:true,data};
+}
 async function cloudFetch(path="",options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
   const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
-  const res=await fetch(EDGE_URL+path,{...options,headers});
+  const method=String(options.method||"GET").toUpperCase();
+  if(window.CloudentConfig?.readOnlyPreview&&method!=="GET"){
+    const pipelineWriteFallback=await cloudNeonPipelineWriteFallback(path,options);
+    if(pipelineWriteFallback.handled)return pipelineWriteFallback.data;
+    const writeFallback=await cloudNeonWriteFallback(path,options);
+    if(writeFallback.handled)return writeFallback.data;
+    throw new Error("Esta operação ainda não foi migrada para o Neon; nenhuma alteração foi feita.");
+  }
+  if(window.CloudentConfig?.readOnlyPreview&&method==="GET"){
+    // Account connection state and provider credentials remain authoritative in production
+    // Supabase until the Neon write/OAuth migration is validated. Only expose the two
+    // approved Instagram accounts in the Preview; retain all non-Instagram accounts.
+    let requestedResource="";
+    try{requestedResource=new URL(String(path||""),location.origin).searchParams.get("resource")||""}catch{}
+    if(requestedResource==="platform-accounts"){
+      try{
+        const liveResponse=await fetch(EDGE_URL+path,{...options,headers,cache:"no-store"});
+        if(liveResponse.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
+        let liveData=null;try{liveData=await liveResponse.json()}catch{}
+        if(liveResponse.ok&&Array.isArray(liveData)){
+          const allowedInstagramIds=new Set(["17841447116455294","17841455919963997"]);
+          return liveData.filter(account=>
+            String(account?.platform||"").toLowerCase()!=="instagram"||
+            allowedInstagramIds.has(String(account?.external_account_id||""))
+          );
+        }
+      }catch(liveAccountError){
+        console.warn("Live Instagram account state unavailable in Neon Preview; using staged account copy.",liveAccountError);
+      }
+    }
+    const staging=await cloudNeonReadFallback(path,retry);
+    if(staging.retry)return cloudFetch(path,options,false);
+    if(staging.handled)return staging.data;
+  }
+  let res;
+  try{res=await fetch(EDGE_URL+path,{...options,headers});}
+  catch(networkError){
+    if(method==="GET"){
+      const fallback=await cloudNeonReadFallback(path,retry);
+      if(fallback.retry)return cloudFetch(path,options,false);
+      if(fallback.handled)return fallback.data;
+    }
+    throw networkError;
+  }
   if(res.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
+  if((res.status===402||res.status===404)&&method!=="GET"){
+    const writeFallback=await cloudNeonWriteFallback(path,options);
+    if(writeFallback.handled)return writeFallback.data;
+  }
+  if((res.status===402||res.status===404)&&method==="GET"){
+    const fallback=await cloudNeonReadFallback(path,retry);
+    if(fallback.retry)return cloudFetch(path,options,false);
+    if(fallback.handled)return fallback.data;
+  }
   let data=null;try{data=await res.json()}catch{}
   if(!res.ok)throw new Error(responseErrorMessage(data,res.status));
   return data;
@@ -4862,6 +4965,8 @@ async function saveR2Config(button=null){
 
 async function edgeFetch(fullUrl,options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
+  const method=String(options.method||"GET").toUpperCase();
+  if(window.CloudentConfig?.readOnlyPreview&&method!=="GET")throw new Error("A prévia Neon está em modo somente leitura. As gravações continuam protegidas no ambiente de produção.");
   const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
   const res=await fetch(fullUrl,{...options,headers});
   if(res.status===401&&retry&&await refreshCloudSession())return edgeFetch(fullUrl,options,false);
@@ -5313,6 +5418,10 @@ function focusCloudLogin(){
 }
 async function connectInstagram(platformAccountId=null,motherId=null,returnPage="settings"){
   if(!cloudSession){focusCloudLogin();return}
+  if(window.CloudentConfig?.readOnlyPreview){
+    toast("Jujuh e japinhahbr continuam conectadas na produção. A prévia Neon ainda não migrou as credenciais OAuth; a reconexão deve aguardar essa etapa.","warn");
+    return;
+  }
   const btn=$("#connectInstagramBtn");
   if(btn){btn.disabled=true;btn.textContent="Abrindo Instagram…"}
   try{
@@ -5520,13 +5629,17 @@ function loadCalendarQueueRows(compact=false){
 }
 function calendarAccountId(a){return String(a?.id||a?.platform_account_id||"")}
 function calendarInstagramAccounts(){
-  return (platformAccounts||[]).filter(a=>String(a?.platform||"").toLowerCase()==="instagram"&&a?.enabled!==false);
+  return (platformAccounts||[]).filter(a=>String(a?.platform||"").toLowerCase()==="instagram");
+}
+function calendarAccountReady(accountId=calendarActiveAccountId){
+  return calendarInstagramAccounts().some(a=>calendarAccountId(a)===String(accountId||"")&&a.enabled===true);
 }
 function calendarEnsureAccount(){
   const accounts=calendarInstagramAccounts();
   if(!accounts.some(a=>calendarAccountId(a)===String(calendarActiveAccountId||""))){
-    if(calendarActiveAccountId){calendarActiveAccountId="";localStorage.setItem(CALENDAR_ACCOUNT_KEY,"");}
-    return "";
+    const preferred=accounts.find(a=>a.enabled===true)||accounts[0]||null;
+    calendarActiveAccountId=preferred?calendarAccountId(preferred):"";
+    localStorage.setItem(CALENDAR_ACCOUNT_KEY,calendarActiveAccountId);
   }
   return calendarActiveAccountId;
 }
@@ -5612,8 +5725,9 @@ function calendarAccountSwitcher(context="calendar"){
     const avatar=photo?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer">':'<span class="calendar-account-avatar">'+esc(label.slice(0,1).toUpperCase())+'</span>';
     const rows=calendarAllQueueRows?calendarAccountCapacity(id):null;
     const free=rows?rows.reduce((n,x)=>n+x.free,0):null;
+    const connection=a.enabled===true?"":" · reconectar";
     const action="selectCalendarAccount("+JSON.stringify(id)+","+JSON.stringify(context)+")";
-    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
+    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(free===null?'Carregando vagas…':free+' vagas · 7 dias')+connection+'</small></div></button>';
   };
   const items=accounts.filter(a=>a.config?.scale_role!=="child"||!accounts.some(parent=>parent.id===a.config?.scale_link?.mother_id)).map(a=>{
     if(a.config?.scale_role!=="mother")return chip(a);
@@ -6193,6 +6307,8 @@ function dateSlots(date,ignoreKey=null){
 function validateSchedule(date,time,ignoreKey=null){
   const mins=minutesOf(time);
   if(!Number.isFinite(mins)) return {ok:false,msg:"Horário inválido."};
+  const selectedAccount=calendarInstagramAccounts().find(a=>calendarAccountId(a)===calendarEnsureAccount());
+  if(!selectedAccount||selectedAccount.enabled!==true)return {ok:false,msg:"Esta conta precisa ser reconectada antes de receber novos agendamentos. O histórico continua visível na agenda."};
   const policyCheck=calendarPolicyValidation(calendarEnsureAccount(),date,time,dateSlots(date),ignoreKey);
   if(policyCheck)return policyCheck;
   const items=dateSlots(date,ignoreKey);
@@ -7175,7 +7291,7 @@ function calendarPage(){
   $("#calendar").innerHTML=`
     <div class="ui3-page-head calendar-head calendar-head-v2">
       <div><span class="ui3-eyebrow">PLANEJAMENTO</span><h2>Calendário de publicação</h2><p>Organize hoje e os próximos dias; datas passadas ficam só no histórico e nas métricas.</p></div>
-      <button class="btn primary" onclick="openScheduleModal()"><span>＋</span> Agendar vídeo</button>
+      <button class="btn primary" onclick="openScheduleModal()" ${calendarAccountReady()?"":"disabled title=\"Reconecte a conta selecionada para agendar\""}><span>＋</span> Agendar vídeo</button>
     </div>
 
     <div data-feed-nav></div>
@@ -9861,7 +9977,8 @@ async function openProductionScheduleModal(id,number,knownJob=null,genjutsuNode=
   const initialTime=scheduled&&scheduledAt
     ? String(scheduledAt.getHours()).padStart(2,"0")+":"+String(scheduledAt.getMinutes()).padStart(2,"0")
     : initialTimeSuggestion;
-  const noSpace=!scheduled&&(!accountId||!rows.some(x=>x.free>0));
+  const accountReady=calendarAccountReady(accountId);
+  const noSpace=!scheduled&&(!accountId||!accountReady||!rows.some(x=>x.free>0));
 
   $("#modalHost").innerHTML='<div class="modal" onclick="if(event.target===this)closeModal()"><div class="modal-box production-schedule-modal">'+
     '<div class="modal-head"><div><b>'+(genjutsuNode?'Agendar GENJUTSU V3 · '+(genjutsuNode==='148'?'24':'30')+' fps':scheduled?'Vídeo final '+number+' no calendário':'Adicionar Vídeo final '+number+' ao calendário')+'</b>'+
@@ -9883,7 +10000,7 @@ async function openProductionScheduleModal(id,number,knownJob=null,genjutsuNode=
           '<div class="field full"><label>Legenda</label><textarea id="productionScheduleCaption" placeholder="Legenda do Reel..."></textarea></div>'+
         '</div>'+
         '<p id="productionScheduleFeedback" class="muted" role="status" aria-live="polite" hidden></p>'+
-        '<div class="toolbar production-calendar-modal-actions"><button type="button" id="productionScheduleSave" class="btn primary" '+(noSpace?'disabled':'')+'>'+(!accountId?'Escolha uma conta':noSpace?'Semana sem vagas base':'＋ Adicionar ao calendário')+'</button></div>'
+        '<div class="toolbar production-calendar-modal-actions"><button type="button" id="productionScheduleSave" class="btn primary" '+(noSpace?'disabled':'')+'>'+(!accountId?'Escolha uma conta':!accountReady?'Reconectar conta':noSpace?'Semana sem vagas base':'＋ Adicionar ao calendário')+'</button></div>'
     )+
   '</div></div>';
   const modal=host.querySelector(".production-schedule-modal");
@@ -9904,6 +10021,7 @@ async function scheduleProductionResult(id,button=null,knownJob=null,genjutsuNod
   };
   const accountId=productionScheduleAccountId();
   if(!accountId){report("Escolha uma conta Instagram disponível.","err");return}
+  if(!calendarAccountReady(accountId)){report("Reconecte esta conta Instagram antes de agendar. O vídeo gerado foi preservado.","err");return}
   const day=$("#productionScheduleDay")?.value,time=$("#productionScheduleTime")?.value,caption=$("#productionScheduleCaption")?.value||"";
   if(!day||!time){report("Escolha dia e horário.","err");return}
   const capacity=productionCalendarCapacity(accountId,productionScheduleQueue()).find(x=>x.date===day);
@@ -12090,6 +12208,7 @@ function setSettingsTab(tab){
     if(cloudSession)loadNotifications(true).then(settings).catch(()=>settings());
   }else if(tab==="logs"&&cloudSession)loadServerLogs().then(settings);
   else if(tab==="integrations"&&cloudSession)Promise.all([loadProductionData(),loadXIntegrationConfig(),loadPlatformAccounts()]).then(settings).catch(()=>settings());
+  else if((tab==="keys"||tab==="meta")&&cloudSession){settings();loadIntegrationKeyVault().then(settings).catch(()=>settings());}
   else settings();
 }
 
@@ -12372,6 +12491,146 @@ function systemHealthMarkup(){
   '</div>';
 }
 
+
+async function integrationVaultRequest(method="GET",payload=null){
+  if(!cloudSession?.access_token)throw new Error("Faça login novamente no CloudentFlow.");
+  const response=await fetch("/api/auth-recovery?action=key-vault",{
+    method,
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+cloudSession.access_token},
+    body:payload?JSON.stringify(payload):undefined,
+    cache:"no-store"
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data?.ok!==true)throw new Error(data?.error||"Não foi possível acessar o cofre de chaves.");
+  return data;
+}
+async function loadIntegrationKeyVault(){
+  try{
+    const data=await integrationVaultRequest("GET");
+    integrationVaultState=data.providers||{};
+    return integrationVaultState;
+  }catch(error){
+    integrationVaultState={error:error.message};
+    throw error;
+  }
+}
+function integrationVaultField(provider,field,label,placeholder,type="password"){
+  return '<div class="field"><label>'+label+'</label><input type="'+type+'" autocomplete="off" data-vault-provider="'+provider+'" data-vault-field="'+field+'" placeholder="'+placeholder+'"></div>';
+}
+function integrationVaultCard(provider,title,description,fields,slotName="reserve",scopeLabel="CHAVE RESERVA",actionLabel="reserva"){
+  const slot=integrationVaultState?.[provider]?.[slotName]||{configured:false,fields:[],updated_at:null};
+  const stamp=slot.updated_at?new Date(slot.updated_at).toLocaleString("pt-BR"):"";
+  return '<article class="card ui3-panel vault-card" data-vault-provider="'+provider+'" data-vault-slot="'+slotName+'">'+
+    '<div class="ui3-panel-head"><div><span>'+scopeLabel+'</span><h3>'+title+'</h3></div>'+
+    '<span class="status-pill '+(slot.configured?"ok":"warn")+'">'+(slot.configured?"Guardada":"Pendente")+'</span></div>'+
+    '<p class="muted">'+description+'</p>'+
+    '<div class="ui3-info-rows"><div><span>Campos guardados</span><b>'+((slot.fields||[]).length)+' / '+fields.length+'</b></div><div><span>Última atualização</span><b>'+(stamp||"Ainda não configurada")+'</b></div></div>'+
+    '<div class="runninghub-settings-grid">'+fields.map(x=>integrationVaultField(provider,x.key,x.label,x.placeholder,x.type||"password")).join("")+'</div>'+
+    '<small class="muted">Os campos ficam vazios ao abrir. Cole apenas os valores que deseja criar ou substituir; campos vazios mantêm o que já está salvo.</small>'+
+    '<div class="toolbar vault-actions"><button class="btn primary" onclick="saveIntegrationReserve(this)">Salvar '+actionLabel+'</button>'+
+    '<button class="btn success" onclick="testIntegrationReserve(this)" '+(!slot.configured?"disabled":"")+'>Testar '+actionLabel+'</button>'+
+    '<button class="btn danger" onclick="clearIntegrationReserve(this)" '+(!slot.configured?"disabled":"")+'>Remover '+actionLabel+'</button></div>'+
+    '<div class="note" id="vault-result-'+provider+'-'+slotName+'" aria-live="polite"></div></article>';
+}
+function integrationMetaVaultMarkup(){
+  const error=integrationVaultState?.error;
+  const cards=[
+    integrationVaultCard("instagram_meta","Jujuh · @jujuhmartinss","Token de acesso da Página do Facebook vinculada ao Instagram da Jujuh. O teste confirma se o token está associado a esta conta.",[
+      {key:"pageAccessToken",label:"Page Access Token · Jujuh",placeholder:"Cole aqui o token da Página ligada à Jujuh"}
+    ],"primary","META / INSTAGRAM · JUJUH","token"),
+    integrationVaultCard("instagram_meta","JapinhahBR · @japinhahbr","Token de acesso da Página do Facebook vinculada ao Instagram da JapinhahBR. O teste confirma se o token está associado a esta conta.",[
+      {key:"pageAccessToken",label:"Page Access Token · JapinhahBR",placeholder:"Cole aqui o token da Página ligada à JapinhahBR"}
+    ],"reserve","META / INSTAGRAM · JAPINHAHBR","token")
+  ];
+  return '<div class="vault-intro card ui3-panel"><div class="ui3-panel-head"><div><span>META GRAPH API · NEON STAGING</span><h3>Conexões Instagram</h3></div><span class="status-pill ok">AES-256-GCM</span></div>'+
+    '<p>Insira um <b>Page Access Token</b> para cada Página do Facebook que está vinculada à respectiva conta profissional do Instagram. Os tokens são criptografados no servidor e não voltam a aparecer na tela.</p>'+
+    '<p class="muted"><b>Importante:</b> o botão Testar consulta a Meta e confere se o token corresponde à conta indicada. Salvar aqui guarda as credenciais no Neon de staging; não liga workers, não ativa contas e não publica conteúdo. A produção continua usando a conexão atual até a migração ser validada.</p>'+
+    (error?'<div class="api-warning">Cofre indisponível: '+String(error).replace(/[<>&"]/g,"")+'</div>':"")+
+    '</div><div class="ui3-settings-grid vault-grid">'+cards.join("")+'</div>';
+}
+function integrationKeyVaultMarkup(){
+  const error=integrationVaultState?.error;
+  const cards=[
+    integrationVaultCard("runninghub","RunningHub","Chave reserva da API usada pela Produção IA. O workflow e seus nodes não são alterados.",[
+      {key:"apiKey",label:"API Key reserva",placeholder:"Cole a API Key reserva do RunningHub"}
+    ]),
+    integrationVaultCard("backblaze","Backblaze B2","Credenciais S3 de reserva para armazenamento de mídia.",[
+      {key:"accountId",label:"Account ID",placeholder:"Account ID"},
+      {key:"accessKeyId",label:"Access Key ID",placeholder:"Key ID"},
+      {key:"secretAccessKey",label:"Secret Access Key",placeholder:"Application Key"},
+      {key:"bucket",label:"Bucket",placeholder:"Nome do bucket",type:"text"},
+      {key:"endpoint",label:"Endpoint",placeholder:"https://s3.us-east-005.backblazeb2.com",type:"text"}
+    ]),
+    integrationVaultCard("gemini","Gemini / LLM","Chave reserva do serviço Gemini usado nas etapas de preparação de prompts.",[
+      {key:"apiKey",label:"API Key reserva",placeholder:"Cole a API Key reserva do Gemini"}
+    ]),
+    integrationVaultCard("x","X · OAuth 2.0","Par reserva do App X. A conexão de contas continua sendo feita por OAuth oficial.",[
+      {key:"clientId",label:"OAuth Client ID reserva",placeholder:"Client ID"},
+      {key:"clientSecret",label:"OAuth Client Secret reserva",placeholder:"Client Secret"}
+    ]),
+    integrationVaultCard("instagram_session","Instagram · Extrator","Session ID reserva da sua própria conta. Não substitui a conexão profissional por OAuth.",[
+      {key:"sessionId",label:"Session ID reserva",placeholder:"Cole o sessionid da sua própria conta"}
+    ]),
+    integrationVaultCard("buffer","Buffer · X Studio","Token reserva do Buffer para o fluxo de postagem X.",[
+      {key:"apiKey",label:"Access Token reserva",placeholder:"Cole o token de acesso do Buffer"}
+    ])
+  ];
+  return '<div class="vault-intro card ui3-panel"><div class="ui3-panel-head"><div><span>SEGREDOS · NEON STAGING</span><h3>Cofre de chaves reserva</h3></div><span class="status-pill ok">Criptografia AES-256-GCM</span></div>'+
+    '<p>O cofre reserva armazena credenciais criptografadas no servidor; os valores nunca retornam ao navegador.</p>'+
+    '<p class="muted"><b>Estado da migração:</b> o cofre Neon ainda não substitui as credenciais principais usadas pelos workers de produção. As contas Jujuh e JapinhahBR continuam autenticadas no Supabase de produção. Não execute workers nem publicações pelo Neon até concluir a transferência e validar os serviços.</p>'+
+    '<p class="note">NEON_DATABASE_URL, SUPABASE_SERVICE_ROLE_KEY, worker secrets e chaves raiz permanecem somente nas variáveis protegidas do servidor.</p>'+
+    (error?'<div class="api-warning">Cofre indisponível: '+String(error).replace(/[<>&"]/g,"")+'</div>':"") +
+    '</div><div class="ui3-settings-grid vault-grid">'+cards.join("")+'</div>';
+}
+async function saveIntegrationReserve(button){
+  const root=button?.closest?.(".vault-card");
+  if(!root)return;
+  const provider=root.dataset.vaultProvider,slotName=root.dataset.vaultSlot||"reserve";
+  const values={};
+  root.querySelectorAll("[data-vault-field]").forEach(input=>{
+    if(input.value.trim())values[input.dataset.vaultField]=input.value.trim();
+  });
+  if(!Object.keys(values).length){toast("Cole pelo menos um campo antes de salvar.","warn");return;}
+  const result=root.querySelector(".note");
+  try{
+    if(result)result.textContent="Criptografando e salvando no Neon…";
+    await integrationVaultRequest("POST",{operation:"save",provider,slot:slotName,values});
+    root.querySelectorAll("[data-vault-field]").forEach(input=>input.value="");
+    await loadIntegrationKeyVault();settings();
+    toast(slotName==="reserve"?"Credencial reserva salva no cofre Neon.":"Token salvo no cofre Neon.","ok");
+  }catch(error){
+    if(result)result.textContent="Falha ao salvar: "+error.message;
+    toast("Cofre: "+error.message,"err");
+  }
+}
+async function testIntegrationReserve(button){
+  const root=button?.closest?.(".vault-card");
+  if(!root)return;
+  const provider=root.dataset.vaultProvider,slotName=root.dataset.vaultSlot||"reserve";
+  const result=root.querySelector(".note");
+  try{
+    if(result)result.textContent="Testando a credencial no serviço…";
+    const response=await integrationVaultRequest("POST",{operation:"test",provider,slot:slotName});
+    if(result)result.textContent=response.message|| (response.tested===false?"Salva; teste externo não disponível para este tipo de credencial.":"Credencial validada.");
+    toast(response.tested===false?"Credencial salva; validação específica pendente.":"Credencial validada.","ok");
+  }catch(error){
+    if(result)result.textContent="Teste falhou: "+error.message;
+    toast("Teste: "+error.message,"err");
+  }
+}
+async function clearIntegrationReserve(button){
+  const root=button?.closest?.(".vault-card");
+  if(!root)return;
+  const provider=root.dataset.vaultProvider,slotName=root.dataset.vaultSlot||"reserve";
+  if(!confirm("Remover esta credencial do cofre Neon?"))return;
+  try{
+    await integrationVaultRequest("POST",{operation:"clear",provider,slot:slotName});
+    await loadIntegrationKeyVault();settings();
+    toast("Credencial removida do cofre Neon.","ok");
+  }catch(error){toast("Não consegui remover: "+error.message,"err")}
+}
+
+
 function settings(){
   const user=cloudSession?.user,ig=instagramIntegration;
   const rh=productionData?.integration||{},rhCfg=rh.config||{},rhWorker=productionData?.worker,rhStatus=productionData?.runninghubStatus||{};
@@ -12379,7 +12638,7 @@ function settings(){
   const rhReady=!!(rh.enabled&&rhMapped&&rhCfg.apiKeyConfigured);
   const a=automationData||{settings:{},workers:[]};
   const cfg=a.settings?.automation||{},smart=a.settings?.smart_scheduler||{};
-  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["automation","Automação"],["logs","Logs"]];
+  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["meta","Meta / Instagram"],["keys","Cofre de chaves"],["automation","Automação"],["logs","Logs"]];
   let body="";
 
   if(settingsTab==="general"){
@@ -12570,6 +12829,10 @@ function settings(){
         </div>
       </div>
     </div>`;
+  }else if(settingsTab==="meta"){
+    body=integrationMetaVaultMarkup();
+  }else if(settingsTab==="keys"){
+    body=integrationKeyVaultMarkup();
   }else if(settingsTab==="automation"){
     body=`<div class="card ui3-panel"><div class="ui3-panel-head"><div><span>Automação</span><h3>Resumo</h3></div></div>
       <div class="ui3-info-rows"><div><span>Publicação 24/7</span><b>Ativa</b></div><div><span>Coleta automática</span><b>30m · 2h · 6h · 24h · 48h</b></div><div><span>Calendário automático</span><b>${cfg.autoOptimizeCalendar!==false?"Ativo":"Pausado"}</b></div><div><span>Smart Scheduler</span><b>${smart.enabled!==false?"Ativo":"Pausado"}</b></div></div>
@@ -12814,7 +13077,7 @@ async function saveProductionTrial(button){
 init();
 </script>
 <script src="/runninghub-points.js?v=2"></script>
-<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=8"></script>
+<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=9"></script>
 <script src="/genjutsu-ui.js?v=25"></script>
 <script src="/genjutsu-v3-ui.js?v=11"></script>
 <script id="cloudentMotionControlScript" src="/motion-control-production.js?v=26"></script>
