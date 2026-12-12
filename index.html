@@ -5366,14 +5366,34 @@ async function connectInstagram(platformAccountId=null,motherId=null,returnPage=
   const btn=$("#connectInstagramBtn");
   if(btn){btn.disabled=true;btn.textContent="Abrindo Instagram…"}
   try{
-    const r=await edgeFetch(SUPABASE_URL+"/functions/v1/instagram-oauth",{
-      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({platform_account_id:platformAccountId,mother_id:motherId,return_page:returnPage})
-    });
+    let r;
+    if(NEON_BACKEND){
+      const response=await fetch("/api/auth-recovery?action=instagram-oauth-start",{
+        method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({platform_account_id:platformAccountId,mother_id:motherId,return_page:returnPage})
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||!data.ok)throw new Error(data.error||"instagram_oauth_unavailable");
+      r=data;
+    }else{
+      r=await edgeFetch(SUPABASE_URL+"/functions/v1/instagram-oauth",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({platform_account_id:platformAccountId,mother_id:motherId,return_page:returnPage})
+      });
+    }
     const authUrl=new URL(r?.url||"");
     if(authUrl.origin!=="https://www.instagram.com"||authUrl.pathname!=="/oauth/authorize")throw new Error("O servidor retornou um endereço de login inválido.");
     window.location.assign(authUrl.toString());
   }catch(e){
-    toast("Falha ao abrir o login do Instagram: "+friendlyCloudentError(e.message),"err");
+    const messages={
+      instagram_oauth_not_configured:"Cadastre o App ID e o App Secret da Meta em Configurações → Chaves de API.",
+      instagram_oauth_credentials_missing:"O App ID ou App Secret não foi encontrado no cofre Neon.",
+      instagram_account_not_allowed:"Selecione Jujuh ou JapinhahBR para conectar.",
+      instagram_account_mapping_mismatch:"A conta selecionada não corresponde à conta configurada no CloudentFlow.",
+      instagram_oauth_origin_invalid:"O endereço atual do CloudentFlow ainda não está autorizado para o login Meta.",
+      origin_not_allowed:"A origem da solicitação não foi reconhecida. Atualize o CloudentFlow e tente novamente."
+    };
+    toast("Falha ao abrir o login do Instagram: "+(messages[e.message]||friendlyCloudentError(e.message)),"err");
     if(btn){btn.disabled=false;btn.textContent="Conectar Instagram"}
   }
 }
@@ -5396,6 +5416,9 @@ async function handleInstagramOAuthReturn(){
         invalid_state:"O login expirou. Abra a conexão novamente.",
         missing_code:"O Instagram não devolveu a autorização.",
         oauth_not_configured:"O aplicativo do Instagram ainda precisa ser configurado.",
+        instagram_oauth_not_configured:"O Meta App ID e App Secret ainda não foram encontrados no Neon.",
+        instagram_oauth_invalid_state:"A autorização expirou. Inicie a conexão novamente.",
+        instagram_oauth_redirect_mismatch:"O endereço de retorno da Meta não corresponde ao CloudentFlow configurado.",
         forbidden:"Entre novamente no CloudentFlow com uma conta administradora.",
         meta_authorization_required:"A Meta não confirmou acesso ao perfil e à publicação. Autorize as permissões e confira o acesso do aplicativo ou o convite de testador.",
         meta_long_token_required:"A Meta não devolveu uma autorização de longa duração. Tente conectar novamente.",
