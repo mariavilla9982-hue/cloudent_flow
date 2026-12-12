@@ -5618,6 +5618,7 @@ function calendarReconnectButton(){
   return '<button type="button" class="btn" '+(calendarAccountSwitching?'disabled ':'')+'onclick="'+esc(action)+'" title="Renovar a autorização de @'+esc(label)+'">↻ Reconectar conta</button>';
 }
 function calendarSahryReconnect(){
+  if(NEON_BACKEND)return "";
   const account=(platformAccounts||[]).find(a=>a.platform==="instagram"&&a.enabled===false&&String(a.account_label||"").toLowerCase().replace(/^@/,"")==="sahryjapah");
   if(!account)return "";
   const action="connectInstagram("+JSON.stringify(calendarAccountId(account))+",null,\"calendar\")";
