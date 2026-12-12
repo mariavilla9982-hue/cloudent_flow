@@ -7,7 +7,7 @@ export default function handler(req, res) {
   const config = {
     backend: "neon",
     neonAuthUrl,
-    coreApiUrl: "/api/cloudent-core",
+    coreApiUrl: "/api/auth-recovery?action=core",
     databaseConfigured
   };
   res.statusCode = 200;
