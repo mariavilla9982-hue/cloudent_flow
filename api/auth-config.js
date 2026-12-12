@@ -10,6 +10,6 @@ export default function handler(req, res) {
     coreApiUrl: "/api/cloudent-core",
     databaseConfigured
   };
-  res.statusCode = neonAuthUrl && databaseConfigured ? 200 : 503;
+  res.statusCode = 200;
   res.end("window.CloudentConfig=Object.freeze(" + JSON.stringify(config) + ");");
 }
