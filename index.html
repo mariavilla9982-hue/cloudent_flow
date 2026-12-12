@@ -4382,7 +4382,7 @@ body.trial-modal-open{overflow:hidden!important}
           <button id="loginSubmitBtn" class="login-submit" type="submit">Entrar no CloudentFlow</button>
           <a href="/recuperar-acesso.html" style="color:inherit;text-align:center">Recuperar acesso / definir senha</a>
         </div>
-        <div class="login-meta"><span><i></i> Supabase Auth</span><span>Sessão renovada automaticamente</span></div>
+        <div class="login-meta"><span><i></i> Autenticação protegida</span><span>Sessão renovada automaticamente</span></div>
         <div class="login-mini"><b>Acesso restrito.</b> Esta tela usa a autenticação que já existe no CloudentFlow; publicação, filas e dados permanecem no backend atual.</div>
       </form>
     </section>
@@ -4736,7 +4736,8 @@ async function initCloud(verifiedLogin=null){
   if(!cloudSession){location.replace("/api/auth-recovery?action=form");return;}
   try{
     const claims=JSON.parse(atob(String(cloudSession.access_token||"").split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
-    const neonIssuer=String(window.CloudentConfig?.neonAuthUrl||"").replace(/\\/$/,"");
+    const neonAuthUrl=String(window.CloudentConfig?.neonAuthUrl||"");
+    const neonIssuer=neonAuthUrl?new URL(neonAuthUrl).origin:"";
     if(claims.iss!==SUPABASE_URL+"/auth/v1"&&(!neonIssuer||claims.iss!==neonIssuer))throw new Error("wrong_project");
   }catch{persistCloudSession(null);return;}
 
