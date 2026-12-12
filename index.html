@@ -4661,14 +4661,7 @@ function toggleLoginPassword(){
   if(!input)return;
   input.type=input.type==="password"?"text":"password";
 }
-async function authRequest(path,options={}){
-  if(!SUPABASE_URL||!SUPABASE_KEY)throw new Error("Configuração de acesso indisponível. Tente novamente em instantes.");
-  const headers={"apikey":SUPABASE_KEY,"Content-Type":"application/json",...(options.headers||{})};
-  const res=await fetch(SUPABASE_URL+"/auth/v1"+path,{...options,headers,signal:AbortSignal.timeout(15000)});
-  let data=null;try{data=await res.json()}catch{}
-  if(!res.ok)throw new Error(data?.msg||data?.message||data?.error_description||data?.error||("Erro "+res.status));
-  return data;
-}
+
 function persistCloudSession(session){
   if(cloudSession?.user?.id!==session?.user?.id){cloudAccess=null;resetCalendarData()}
   cloudSession=session||null;
@@ -4676,22 +4669,13 @@ function persistCloudSession(session){
   else localStorage.removeItem(SESSION_KEY);
 }
 async function refreshCloudSession(){
-  if(!cloudSession?.refresh_token){
-    try{
-      const r=await authRecoveryRequest("session",{},cloudSession?.access_token||"");
-      if(r.session?.access_token)persistCloudSession(r.session);
-      cloudAccess=r;
-      return true;
-    }catch{persistCloudSession(null);return false}
-  }
+  if(!cloudSession?.access_token){persistCloudSession(null);return false}
   try{
-    const r=await authRequest("/token?grant_type=refresh_token",{
-      method:"POST",body:JSON.stringify({refresh_token:cloudSession.refresh_token})
-    });
-    persistCloudSession(r);
-    await authRecoveryRequest("session",{},r.access_token);
+    const r=await authRecoveryRequest("session",{},cloudSession.access_token);
+    if(r.session?.access_token)persistCloudSession(r.session);
+    cloudAccess=r;
     return true;
-  }catch(e){persistCloudSession(null);return false}
+  }catch{persistCloudSession(null);return false}
 }
 function withTimeout(promise,ms,label="operação"){
   return Promise.race([
@@ -5400,15 +5384,7 @@ async function testBackend(){
   try{await cloudFetch();backendOnline=true}catch(e){backendOnline=false}
 }
 async function signUpCloud(){
-  const email=$("#authEmail")?.value?.trim(),password=$("#authPassword")?.value||"";
-  if(!email||password.length<6){toast("Informe email e senha com pelo menos 6 caracteres.","warn");return}
-  try{
-    const r=await authRequest("/signup",{method:"POST",body:JSON.stringify({email,password})});
-    const session=r?.access_token?r:r?.session;
-    if(session?.access_token){
-      persistCloudSession(session);await testBackend();await syncFromBackend();await loadInstagramStatus();renderAll();
-    }else toast("Conta criada. Se a confirmação por email estiver ativa, confirme seu email e depois entre.","info");
-  }catch(e){toast(friendlyCloudentError(e.message),"err")}
+  toast("O cadastro legado foi desativado. Novos acessos precisam ser provisionados pelo administrador no Neon.","info");
 }
 async function authRecoveryRequest(action,body={},token=""){
   const controller=new AbortController();
