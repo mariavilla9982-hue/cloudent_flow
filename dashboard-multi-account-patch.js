@@ -23,7 +23,7 @@
   function accounts(){
     if(!permitted()||!Array.isArray(platformAccounts))return [];
     const selected=new Set(identities.map(identity=>identity.username));
-    return platformAccounts.filter(a=>a.platform==='instagram'&&selected.has(String(a.config?.username||a.account_label||'').toLowerCase())).map(account=>({
+    return platformAccounts.filter(a=>a.platform==='instagram'&&a.enabled!==false&&selected.has(String(a.config?.username||a.account_label||'').toLowerCase())).map(account=>({
       ...account,displayName:identities.find(identity=>identity.id===account.id)?.name||account.account_label||'Instagram'
     }));
   }
