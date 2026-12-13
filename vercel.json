@@ -27,6 +27,7 @@
       "maxDuration": 120
     },
     "api/auth-recovery.js": {
+      "includeFiles": "supabase/functions/_shared/image-pipeline-characters.ts",
       "maxDuration": 60
     }
   },

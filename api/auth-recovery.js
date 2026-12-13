@@ -4,6 +4,7 @@ import { hasNeonSessionCookie, neonLogin, neonSession, neonLogout, neonRequestPa
 import { createCipheriv, createDecipheriv, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import neonCore, { runNeonInstagramWorker, runningHubCheck } from "../lib/neon-core.js";
+import { neonPhotoCharacters } from "../lib/neon-face-swap-photo.js";
 
 function send(res,status,body){
   res.statusCode=status;
@@ -389,16 +390,17 @@ export default async function handler(req,res){
 
   if(action==="health"){
     const databaseUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
-    const [auth,database]=await Promise.all([
+    const [auth,database,photoAssets]=await Promise.all([
       neonHealth(),
       databaseUrl
         ? Promise.resolve().then(()=>neon(databaseUrl)`select id from public.workspaces limit 0`).then(()=>true,()=>false)
-        : false
+        : false,
+      neonPhotoCharacters().then(items=>items.length===2,()=>false)
     ]);
     const ok=auth.ok&&database;
     return send(res,ok?200:503,{
       ok,backend:"neon",auth:auth.ok?"reachable":"unavailable",
-      database:database?"reachable":"unavailable",
+      database:database?"reachable":"unavailable",face_swap_assets:photoAssets?"ready":"unavailable",
       error:ok?null:!auth.ok?"neon_auth_unavailable":"neon_core_database_unavailable"
     });
   }
