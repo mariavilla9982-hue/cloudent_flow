@@ -109,3 +109,74 @@ assert.equal((await completePhoto(fixed.deps,userId,id)).status,200);
 await advancePhoto(fixed.deps,userId);
 assert.equal(fixed.calls(),1);
 console.log("Pinned photo supplied to the identity node, and outdated selection rejected");
+
+const batchVideo={name:"clip.mp4",type:"video/mp4",size:32};
+let batchJob, queuedChild, bytesForModel;
+const batchDb=async (strings,...args)=>{
+  const sql=strings.join(" ");
+  if(sql.includes("insert into public.face_swap_jobs")){
+    assert.equal(args[2],prefix+"video");
+    assert.equal(args[5],batchVideo.size);
+    batchJob ||= {id,user_id:userId,original_storage_path:args[2],original_size_bytes:args[5],
+      frame_storage_path:args[6],frame_size_bytes:args[9],status:"cancelled",meta:JSON.parse(args.at(-1))};
+    return [];
+  }
+  if(sql.includes("select original_storage_path")||sql.includes("select id,original_storage_path"))return [batchJob];
+  if(sql.includes("set status='waiting'")){batchJob.status="waiting";batchJob.meta.stage="face_swap";return [];}
+  if(sql.includes("with gate"))return [structuredClone(batchJob)];
+  return [];
+};
+batchDb.query=async (sql,args)=>{
+  if(sql.includes("genjutsu_v3_models"))return [pinnedFile];
+  if(sql.includes("insert into public.production_jobs")){
+    assert.ok(sql.includes("original_storage_path"));
+    assert.equal(args[2],prefix+"result.jpg");
+    const meta=JSON.parse(args[6]);
+    assert.equal(meta.source_duration_seconds,5);
+    assert.equal(meta.workflow_key,"genjutsu");
+    queuedChild=meta;
+    return [{id}];
+  }
+  batchJob=JSON.parse(args[2]);
+  return [];
+};
+const batchFetch=async (url,options)=>{
+  const address=String(url);
+  if(address.includes("generativelanguage"))return Response.json({supportedGenerationMethods:["generateContent"]});
+  if(address.endsWith("getJsonApiFormat"))return Response.json({code:0,data:{
+    "970":{class_type:"VHS_LoadVideo",inputs:{video:""}}, "496":{class_type:"LoadImage",inputs:{image:""}},
+    "910":{class_type:"PrimitiveStringMultiline",inputs:{value:""}}, "482":{class_type:"VHS_VideoCombine"}
+  }});
+  if(address.endsWith("fixed-jujuh.jpg"))return new Response(PINNED_BYTES,{headers:{"Content-Type":"image/jpeg"}});
+  if(address.endsWith("model.jpg")&&options?.method==="PUT"){bytesForModel=new Uint8Array(options.body);return new Response(null);}
+  if(address.endsWith("model.jpg"))return new Response(bytesForModel,{headers:{"Content-Type":"image/jpeg"}});
+  if(address.endsWith("upload")){
+    assert.deepEqual(new Uint8Array(await options.body.get("file").arrayBuffer()),PINNED_BYTES);
+    return Response.json({code:0,data:{fileName:"fixed-model.jpg"}});
+  }
+  if(address.endsWith("create")){
+    const body=JSON.parse(options.body);
+    assert.equal(body.nodeInfoList[0].fieldValue,"fixed-model.jpg");
+    assert.ok(body.nodeInfoList[1].fieldValue.endsWith("/target.jpg"));
+    return Response.json({code:0,data:{taskId:"2120121231234567890"}});
+  }
+  if(address.endsWith("outputs"))return Response.json({code:0,data:[{nodeId:"240",fileUrl:"https://rh-images.xiaoyaoyou.com/result.jpg"}]});
+  if(options?.method==="PUT")return new Response(null);
+  if(address.endsWith("result.jpg"))return new Response(PINNED_BYTES,{headers:{"Content-Type":"image/jpeg"}});
+  throw Error("Unexpected test request "+address);
+};
+const verified=[];
+const batchDeps={db:batchDb,storage:async()=>({}),sign:(_c,_m,path)=>"https://fixture.test/"+path,
+  verify:async(_c,path)=>verified.push(path), key:async()=>"fixture",gemini:async()=>"fixture",fetcher:batchFetch};
+const batch=await photoTicket(batchDeps,userId,{job_id:id,source:"face_swap_natural",workflow_key:"genjutsu",
+  character_id:"jujuh",duration_seconds:5,original:batchVideo,reference:file});
+assert.equal(batch.status,200);
+assert.equal(batch.body.original.path,prefix+"video");
+assert.equal(batch.body.reference.path,prefix+"target.jpg");
+assert.equal((await completePhoto(batchDeps,userId,id)).status,200);
+assert.deepEqual(verified,[prefix+"video",prefix+"target.jpg",prefix+"model.jpg"]);
+await advancePhoto(batchDeps,userId);
+assert.equal(batchJob.status,"queued");
+await advancePhoto(batchDeps,userId);
+assert.ok(queuedChild);
+console.log("Batch upload verified separate video, frame and fixed model, and passed Face Swap output to Genjutsu");
