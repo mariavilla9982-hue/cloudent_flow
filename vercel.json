@@ -27,7 +27,7 @@
       "maxDuration": 120
     },
     "api/auth-recovery.js": {
-      "includeFiles": "supabase/functions/_shared/image-pipeline-characters.ts",
+      "includeFiles": "supabase/functions/_shared/{image-pipeline-characters,genjutsu-gemini,genjutsu-instructions,genjutsu-readiness,genjutsu-fixed-models}.ts",
       "maxDuration": 60
     }
   },
