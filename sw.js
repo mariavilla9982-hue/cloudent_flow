@@ -1,4 +1,4 @@
-const CACHE="cloudentflow-pwa-v125";
+const CACHE="cloudentflow-pwa-v126";
 const APP_SHELL="/";
 const STATIC=[APP_SHELL,"/manifest.webmanifest","/cloudent-icon.svg","/cloudent-notification-icon.svg"];
 
@@ -57,7 +57,7 @@ async function injectCalendarPatch(response){
     html=html.replace(/<script\b[^>]*src=["'][^"']*genjutsu-ui\.js[^"']*["'][^>]*><\/script>/gi,"");
 
     html=html.replace(/genjutsu-v3\.css\?v=\d+/g,'genjutsu-v3.css?v=8');
-    const genTags='<script src="/genjutsu-ui.js?v=25"></script><script src="/genjutsu-v3-ui.js?v=11"></script>';
+    const genTags='<script src="/genjutsu-ui.js?v=26"></script><script src="/genjutsu-v3-ui.js?v=11"></script>';
     html=html.replace(/<script\b[^>]*src=["'][^"']*genjutsu-v3-ui\.js[^"']*["'][^>]*><\/script>/gi,'');
     html=html.includes('</body>')?html.replace('</body>',genTags+'</body>'):html+genTags;
 
@@ -67,10 +67,10 @@ async function injectCalendarPatch(response){
     else html=html.includes('</body>')?html.replace('</body>',faceSwapCharacterTag+'</body>'):html+faceSwapCharacterTag;
 
     html=html.replace(/image-pipeline-ui\.js\?v=\d+/g,'image-pipeline-ui.js?v=24');
-    html=html.replace(/production-studio\.js\?v=\d+/g,'production-studio.js?v=9').replace(/production-studio\.css\?v=\d+/g,'production-studio.css?v=15');
+    html=html.replace(/production-studio\.js\?v=\d+/g,'production-studio.js?v=9').replace(/production-studio\.css\?v=\d+/g,'production-studio.css?v=16');
     if(html.includes('image-pipeline-ui.js')){
       if(!html.includes('production-studio.js'))html=html.replace(/<script\b[^>]*src=["'][^"']*image-pipeline-ui\.js[^"']*["'][^>]*><\/script>/i,'<script src="/production-studio.js?v=9"></script>$&');
-      if(!html.includes('production-studio.css'))html=html.replace('</head>','<link rel="stylesheet" href="/production-studio.css?v=15"></head>');
+      if(!html.includes('production-studio.css'))html=html.replace('</head>','<link rel="stylesheet" href="/production-studio.css?v=16"></head>');
     }
     // The staged pipeline owns its queue. Keep the old decorator only for legacy documents.
     if(html.includes('image-pipeline-ui.js'))html=html.replace(oldFaceSwapQueue,'');

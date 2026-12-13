@@ -24,7 +24,7 @@ export default {
     if (path === "/genjutsu") {
       const state = await runNeonGenjutsu(process.env.CF_NEON_GENJUTSU_DIAGNOSE === "true");
       console.log("cloudentflow-genjutsu", JSON.stringify(state));
-      return Response.json(state, { headers:{ "Cache-Control":"no-store" } });
+      return Response.json(state, { status:state.state === "database_unavailable" ? 503 : 200, headers:{ "Cache-Control":"no-store" } });
     }
     if (path === "/metrics") {
       const [accounts,points] = await Promise.all([
