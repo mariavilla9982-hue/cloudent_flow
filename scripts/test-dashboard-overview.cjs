@@ -68,10 +68,10 @@ function fixture(){
  const extra=fixture();await extra.c.refreshDashboardMultiAccount(false);
  extra.c.platformAccounts.push(account('new-account','nova_conta'));
  await extra.c.refreshDashboardMultiAccount(true);
- assert(extra.elements.overview.innerHTML.includes('nova_conta'),'new account discovered without code configuration');
- assert(extra.elements.overview.innerHTML.includes('<strong>200</strong>'));
+ assert(!extra.elements.overview.innerHTML.includes('nova_conta'),'only Jujuh and JapinhahBR are exposed');
+ assert(extra.elements.overview.innerHTML.includes('<strong>150</strong>'));
  extra.c.platformAccounts[0].enabled=false;await extra.c.refreshDashboardMultiAccount(false);
- assert(extra.elements.overview.innerHTML.includes('<strong>100</strong>'),'disconnected account excluded from totals');
+ assert(extra.elements.overview.innerHTML.includes('<strong>50</strong>'),'disconnected account excluded from totals');
  const partial=fixture();await partial.c.refreshDashboardMultiAccount(false);
  partial.c.platformAccounts.push(account('unavailable','unavailable'));partial.setFail(true);
  await partial.c.refreshDashboardMultiAccount(true);
