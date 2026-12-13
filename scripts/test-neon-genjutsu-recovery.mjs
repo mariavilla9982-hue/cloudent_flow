@@ -73,6 +73,13 @@ assert.equal(await reconcileGenjutsuCaptureCancel(deps),"requested");
 job.meta.neon_capture_cancel_state = "requested";
 assert.equal(await reconcileGenjutsuCaptureCancel(deps),"pending");
 assert.equal(cancelCalls,2);
+assert.equal(await reconcileGenjutsuCaptureCancel({
+  ...deps,fetcher:async url => {
+    assert(url.endsWith("/status"));
+    return Response.json({ code:0,data:"CANCEL" });
+  }
+}),"CANCELED");
+assert.equal(cancelCalls,2);
 
 saved = false;
 dbHealthy = false;
