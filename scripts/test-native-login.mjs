@@ -74,7 +74,7 @@ assert.match(html,/id="loginEmail" name="email"/);
 assert.match(html,/id="loginPassword" name="password"/);
 sessionUserId='neon-admin-user';
 globalThis.fetch=async url=>{assert.equal(url,origin+'/index.html');return new Response('<html><head></head><body>public shell</body></html>')};
-const shell={headers:{},setHeader(k,v){this.headers[k]=v},end(s){this.body=s}};
+const shell={headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v},end(s){this.body=s}};
 await handler({method:'GET',url:'/api/auth-recovery?action=app',headers:{host:'cloudent-flow.vercel.app'}},shell);
 assert.equal(shell.statusCode,303);assert.equal(shell.headers.location,origin+'/');
 globalThis.fetch=async url=>{assert.equal(url,'https://cloudentflow-pc.vercel.app/index.html');return new Response('<html><head></head><body>public shell</body></html>')};
