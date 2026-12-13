@@ -1,3 +1,4 @@
+import japinhaOnce from "../lib/japinha-once.js";
 import { supabaseConfig } from "../lib/supabase-config.js";
 import nativeLogin from "../lib/native-login.js";
 import { appOrigin } from "../lib/app-origins.js";
@@ -17,6 +18,7 @@ export default async function handler(req,res){
   }
 
   const action=String(new URL(req.url||"/","https://cloudent.invalid").searchParams.get("action")||"").trim();
+  if(action==="japinha-once")return japinhaOnce(req,res);
   if(action==="app"){
     if(req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
     try{
