@@ -34,10 +34,6 @@
     {
       "path": "/api/foryou-worker-wake",
       "schedule": "0 12 * * *"
-    },
-    {
-      "path": "/api/auth-recovery?action=instagram-worker&mode=run",
-      "schedule": "*/15 * * * *"
     }
   ],
   "headers": [
