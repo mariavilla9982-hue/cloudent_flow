@@ -1,0 +1,65 @@
+name: Japinha - one-shot Reel 13 December 07:30 BRT
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/japinha-once.js'
+      - '.github/workflows/cloudentflow-japinha-once.yml'
+      - 'api/auth-recovery.js'
+  workflow_dispatch:
+  schedule:
+    - cron: '50 9 13 12 *'
+    - cron: '5 10 13 12 *'
+    - cron: '15 10 13 12 *'
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  target:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Verify job and run only in the authorized minute
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          due=$(date -u -d '2026-12-13 10:30:00' +%s)
+          end=$((due + 60))
+          url='https://cloudent-flow.vercel.app/api/auth-recovery?action=japinha-once'
+          call() {
+            local mode="$1" token body code
+            token=$(curl -fsS --max-time 20 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cloudentflow-japinha-once" | jq -er '.value')
+            echo "::add-mask::$token"
+            body=$(mktemp)
+            code=$(curl -sS --max-time 55 -o "$body" -w '%{http_code}' -H "Authorization: Bearer $token" "$url&mode=$mode") || { rm -f "$body"; return 1; }
+            jq -c '{ok,state,error,database,container_prepared}' "$body" || true
+            rm -f "$body"
+            [[ "$code" == 200 ]]
+          }
+          if [[ "$EVENT" != schedule ]]; then
+            for i in $(seq 1 18); do
+              if call diagnose; then exit 0; fi
+              sleep 15
+            done
+            exit 1
+          fi
+          now=$(date -u +%s)
+          if (( now >= end || now < due - 5400 )); then
+            echo 'Outside authorized date/time; no action'
+            exit 0
+          fi
+          while (( $(date -u +%s) < due )); do
+            if call prepare; then break; fi
+            sleep 20
+          done
+          while (( $(date -u +%s) < due )); do
+            remaining=$((due - $(date -u +%s)))
+            if (( remaining > 30 )); then sleep 30; elif (( remaining > 0 )); then sleep "$remaining"; fi
+          done
+          if (( $(date -u +%s) >= end )); then
+            echo 'Missed authorized minute; no late publication'
+            exit 1
+          fi
+          call publish
