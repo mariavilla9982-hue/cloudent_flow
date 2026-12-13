@@ -48,7 +48,8 @@ export async function genjutsuApi(req:Request,{admin,apiKey,supabaseUrl,fetcher=
     const previous=cached.data?.value;
     if(previous?.checkedAt&&Date.parse(previous.checkedAt)>now()-60000)
       return json({ok:true,active:true,readiness:previous,cached:true});
-    const readiness=await runGenjutsuReadiness({admin,master,apiKey,fetcher,now});
+    const key = typeof apiKey === "function" ? await apiKey() : apiKey;
+    const readiness=await runGenjutsuReadiness({admin,master,apiKey:key,fetcher,now});
     const saved=await admin.from('app_settings').upsert({key:'genjutsu_readiness',value:readiness,updated_at:new Date(now()).toISOString()},{onConflict:'key'});
     if(saved.error)return json({error:'status_save_failed'},503);
     return json({ok:true,active:true,readiness});

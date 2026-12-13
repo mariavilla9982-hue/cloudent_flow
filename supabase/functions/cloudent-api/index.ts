@@ -259,6 +259,21 @@ Deno.serve(async (req: Request) => {
     if(!accessMember?.enabled||!["admin","x_user"].includes(accessMember.role))return json({error:"forbidden"},403);
     if(resource==="session"&&req.method==="GET")return json({user_id:userData.user.id,role:accessMember.role,workspace_id:accessMember.workspace_id});
     if(accessMember.role!=="admin")return json({error:"forbidden",user_message:"Seu acesso está limitado ao X Studio."},403);
+    if (resource === "provider-credentials") {
+      if (req.method !== "POST") return json({error:"method_not_allowed"},405);
+      let body;
+      try { body = await req.json(); }
+      catch { return json({error:"invalid_request"},400); }
+      const provider = body?.provider;
+      const fields = provider === "instagram" ? ["app_id","app_secret"] : provider === "gemini" ? ["api_key"] : [];
+      const credentials = Object.fromEntries(fields.map(field => [field, typeof body[field] === "string" ? body[field].trim() : ""]));
+      if (!fields.length || Object.values(credentials).some(value => value.length < 8 || value.length > 512)) {
+        return json({error:"invalid_provider_credentials",user_message:"Confira os campos da credencial."},400);
+      }
+      const {error} = await admin.rpc("cloudent_save_provider_credentials",{p_provider:provider,p_credentials:credentials});
+      if (error) return json({error:"provider_credentials_save_failed",user_message:"A credencial não pôde ser salva."},503);
+      return json({ok:true});
+    }
     if(resource==="instagram-feed")return await instagramFeedApi(req,url,admin,userData.user.id,{
       json,resolveAccount:resolveCalendarInstagramAccount,storageConfig:getCloudentR2Config,sign:r2PresignedUrl
     });

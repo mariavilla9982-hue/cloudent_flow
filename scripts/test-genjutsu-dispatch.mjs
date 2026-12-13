@@ -6,12 +6,15 @@ import {GENJUTSU_CONFIG,genjutsuPromptWait} from '../supabase/functions/_shared/
 import {GenjutsuPromptError} from '../supabase/functions/_shared/genjutsu-gemini.ts';
 import {MotionCreateError,motionDispatchFailurePatch} from '../supabase/functions/cloudent-motion-control-worker/motion-dispatch.ts';
 const source=stripTypeScriptTypes(fs.readFileSync('supabase/functions/cloudent-motion-control-worker/index.ts','utf8')).replace(/^import .*;\n/gm,'');
+const geminiSource=stripTypeScriptTypes(fs.readFileSync('supabase/functions/_shared/genjutsu-gemini.ts','utf8')).replace(/^export /gm,'');
+const geminiKeySource=geminiSource.slice(geminiSource.indexOf('async function geminiApiKey('));
 async function run(options={}){
   let handler;const creates=[],events=[];
   const row={id:'job',user_id:'owner',status:'motion_waiting',attempt_count:0,max_attempts:1,storage_provider:'r2',original_storage_path:'owner/original.mp4',frame_storage_path:'owner/upscale.png',original_file_name:'video.mp4',frame_file_name:'upscale.png',original_mime_type:'video/mp4',frame_mime_type:'image/png',meta:{genjutsu_prompt:{status:'complete',prompt:options.prompt||'dynamic prompt',promptSha256:'job-hash',fingerprint:'job-fingerprint'},workflow_key:'genjutsu',workflow_id:GENJUTSU_CONFIG.workflowId,image_pipeline_version:2,source_duration_seconds:10}};
   const admin={rpc:async(name,args)=>{
     if(name==='get_cloudent_worker_secret')return {data:'worker-secret'};
     if(name==='get_cloudent_r2_config')return {data:{access_key_id:'b2-id',secret_access_key:'b2-secret',bucket:'bucket',endpoint:'https://s3.region.backblazeb2.com'}};
+    if(name==='cloudent_provider_credentials'){assert.deepEqual({...args},{p_provider:'gemini'});return {data:{api_key:'gemini-secret'}};}
     if(name==='wake_genjutsu_queue')return {data:true};
     if(name==='genjutsu_serial_head')return {data:null};
     assert.equal(name,'claim_genjutsu_job');assert.equal(args.p_limit,1);events.push('claim');
@@ -55,7 +58,7 @@ async function run(options={}){
     },genjutsuInputs:async(video,image,job)=>{if(options.invalidPrompt)throw new Error('Invalid prompt hash');return ({workflowId:GENJUTSU_CONFIG.workflowId,instanceType:'ultra',nodeInfoList:[{nodeId:'970',fieldName:'video',fieldValue:video},{nodeId:'496',fieldName:'image',fieldValue:image},{nodeId:'910',fieldName:'value',fieldValue:job.meta.genjutsu_prompt.prompt}]});},
     applyGenjutsuStatus:async()=>{if(options.afterAttachFailure)throw Error('poll unavailable');events.push('status');}
   });
-  vm.runInContext(source,context);vm.runInContext('decrypt=async()=>"provider-secret"',context);
+  vm.runInContext(source+'\n'+geminiKeySource,context);vm.runInContext('decrypt=async()=>"provider-secret"',context);
   const response=await handler(new Request('https://supabase.test/worker?workflow=genjutsu',{method:'POST',headers:{'x-cloudent-worker-secret':'worker-secret'}}));
   return {body:await response.json(),row,creates,events};
 }

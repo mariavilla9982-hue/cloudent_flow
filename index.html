@@ -4815,6 +4815,24 @@ async function cloudFetch(path="",options={},retry=true){
   if(!res.ok)throw new Error(responseErrorMessage(data,res.status));
   return data;
 }
+async function saveProviderCredentials(event,provider){
+  event.preventDefault();
+  const form=event.currentTarget,button=form.querySelector("button");
+  const credentials=Object.fromEntries(new FormData(form));
+  actionButtonBusy(button,true,"Salvando…");
+  try{
+    await cloudFetch("?resource=provider-credentials",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({provider,...credentials})
+    });
+    form.reset();
+    toast("Credencial salva.","ok");
+  }catch(error){
+    toast(friendlyCloudentError(error?.message||""),"err");
+  }finally{
+    actionButtonBusy(button,false);
+  }
+}
 async function loadStorageBackendStatus(){
   if(!cloudSession)return storageBackend;
   try{
@@ -12406,6 +12424,24 @@ function settings(){
     body=`<div class="ui3-settings-grid">
       <div class="card ui3-panel"><div class="ui3-panel-head"><div><span>Instagram</span><h3>${ig?.enabled?"@"+esc(ig.account_label||"Instagram"):"Conectar conta"}</h3></div><span class="status-pill ${ig?.enabled?"ok":"warn"}">${ig?.enabled?"Conectado":"Pendente"}</span></div>
         ${ig?.enabled?`<p class="muted">Publicação e métricas autorizadas.</p><div class="toolbar"><button class="btn" id="connectInstagramBtn" onclick="connectInstagram()">Conectar outra conta</button><button class="btn" onclick="loadInstagramStatus().then(renderAll)">Revalidar</button><button class="btn primary" onclick="syncInstagramToday()">Sincronizar métricas</button></div>`:`<div class="auth-card"><p class="muted">Conecte sua conta profissional pelo login oficial do Instagram.</p><button class="btn primary" id="connectInstagramBtn" onclick="connectInstagram()">Conectar Instagram</button></div>`}
+      </div>
+
+      <div class="card ui3-panel">
+        <div class="ui3-panel-head"><div><span>Instagram · OAuth</span><h3>Aplicativo Meta</h3></div></div>
+        <form class="runninghub-settings-grid" onsubmit="saveProviderCredentials(event,'instagram')">
+          <label class="field">Instagram App ID <input name="app_id" required minlength="8" maxlength="512" autocomplete="off"></label>
+          <label class="field">Instagram App Secret <input name="app_secret" type="password" required minlength="8" maxlength="512" autocomplete="new-password"></label>
+          <label class="field full">URL de callback <input value="${esc(SUPABASE_URL+"/functions/v1/instagram-oauth")}" readonly></label>
+          <div class="toolbar"><button type="submit" class="btn">Salvar aplicativo</button></div>
+        </form>
+      </div>
+
+      <div class="card ui3-panel">
+        <div class="ui3-panel-head"><div><span>GENJUTSU</span><h3>Chave Gemini</h3></div></div>
+        <form class="runninghub-settings-grid" onsubmit="saveProviderCredentials(event,'gemini')">
+          <label class="field full">API Key <input name="api_key" type="password" required minlength="8" maxlength="512" autocomplete="new-password"></label>
+          <div class="toolbar"><button type="submit" class="btn">Salvar chave</button></div>
+        </form>
       </div>
 
       <div class="card ui3-panel" id="instagramWebSessionCard">

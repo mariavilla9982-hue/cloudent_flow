@@ -38,6 +38,7 @@ const oauth=handler('instagram-oauth',{
   auth:{getUser:async()=>({data:{user:{id:user}}})},
   rpc:async(name,args)=>{
     if(name==='cloudent_auth_session_active')return {data:session};
+    if(name==='cloudent_provider_credentials'){assert.equal(args.p_provider,'instagram');return {data:{app_id:'vault-app',app_secret:'vault-app-secret'}};}
     if(name==='instagram_scale_accounts')return {data:[{id:mother,enabled:true}]};
     if(name==='instagram_scale_connect'){vaultWrites.push(args);return {data:child}}
     throw new Error('unexpected RPC '+name);
@@ -53,7 +54,7 @@ const oauth=handler('instagram-oauth',{
   const target=new URL(url);
   metaReads.push(target.pathname);
   assert.ok(!target.pathname.endsWith('media_publish'));
-  if(target.host==='api.instagram.com')return response({data:[{access_token:'short',permissions:grants}]});
+  if(target.host==='api.instagram.com'){assert.equal(options.body.get('client_secret'),'vault-app-secret');return response({data:[{access_token:'short',permissions:grants}]});}
   if(target.pathname==='/access_token')return response({access_token:'long',expires_in:5184000});
   assert.equal(options.headers.Authorization,'Bearer long');
   if(target.pathname==='/me')return response({user_id:'10',username:'pilot_child',account_type:accountType});
@@ -68,6 +69,7 @@ const auth=await (await start()).json();
 const authorize=new URL(auth.url);
 assert.equal(authorize.origin,'https://www.instagram.com');
 assert.equal(authorize.pathname,'/oauth/authorize');
+assert.equal(authorize.searchParams.get('client_id'),'vault-app');
 assert.ok(authorize.searchParams.get('scope').includes('instagram_business_content_publish'));
 const state=authorize.searchParams.get('state');
 const callback=(s=state)=>oauth(new Request('https://cloudent.test/functions/v1/instagram-oauth?code=test&state='+encodeURIComponent(s)));
