@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { advancePhoto, completePhoto, photoTicket } from "../lib/neon-face-swap-photo.js";
+import { advancePhoto, completePhoto, neonPhotoOptions, photoTicket } from "../lib/neon-face-swap-photo.js";
 
 const userId = "50214ea0-b11e-4720-a083-28716bc903a0";
 const id = "c0688f6a-c096-4b91-963e-1c98b1306b3d";
 const prefix = userId + "/face-swap-inputs/neon-photo/" + id + "/";
 const file = { name:"foto.jpg",type:"image/jpeg",size:8 };
-const createFixture = () => {
+const pinnedFile={id:"5f1a6c88-308c-43a0-8ff9-fb63cd6712ac",model_key:"jujuh",
+  storage_path:userId+"/genjutsu-v3/fixed-jujuh.jpg",mime_type:"image/jpeg",size_bytes:8};
+const PINNED_BYTES=Uint8Array.from([7,6,5,4,3,2,1,0]);
+const createFixture = (pinned=false) => {
   let job = null, failCreate = false, createCalls = 0, collected = false;
+  let copiedModel;
   const db = async (sql,...args) => {
     const statement=sql.join(" ");
     if (statement.includes("insert into public.face_swap_jobs")){
@@ -18,11 +22,18 @@ const createFixture = () => {
     if (statement.includes("with gate"))return ["waiting","queued","running","uploading"].includes(job.status)?[structuredClone(job)]:[];
     return [];
   };
-  db.query=async(_sql,params)=>{job=JSON.parse(params[2]);return [];};
+  db.query=async(sql,params)=>{
+    if(sql.includes("genjutsu_v3_models")){
+      assert.equal(params[0],userId);
+      return pinned?[pinnedFile]:[];
+    }
+    job=JSON.parse(params[2]);return [];
+  };
   const fetcher=async (url,options)=>{
     const address=String(url);
     if(address.endsWith("upload")){
       assert.ok(options.body instanceof FormData);
+      if(pinned)assert.deepEqual(new Uint8Array(await options.body.get("file").arrayBuffer()),PINNED_BYTES);
       return Response.json({code:0,data:{fileName:"api/model.jpg"}});
     }
     if(address.endsWith("create")){
@@ -40,6 +51,14 @@ const createFixture = () => {
       return Response.json({code:0,data:[{nodeId:"111",fileUrl:"https://rh-images.xiaoyaoyou.com/wrong.jpg"},{nodeId:"240",fileUrl:"https://rh-images.xiaoyaoyou.com/result.jpg"}]});
     }
     assert.ok(!address.endsWith("wrong.jpg"));
+    if(address.endsWith("fixed-jujuh.jpg"))return new Response(PINNED_BYTES,{headers:{"Content-Type":"image/jpeg"}});
+    if(address.endsWith("model.jpg")&&pinned){
+      if(options?.method==="PUT"){
+        copiedModel=new Uint8Array(options.body);
+        return new Response(null,{status:200});
+      }
+      return new Response(copiedModel,{headers:{"Content-Type":"image/jpeg"}});
+    }
     if(options?.method==="PUT"){
       assert.ok(address.endsWith("result.jpg"));
       collected=true;
@@ -73,3 +92,20 @@ await advancePhoto(ambiguous.deps,userId);
 assert.equal(ambiguous.job().meta.dispatch_uncertain,true);
 assert.equal(ambiguous.calls(),1);
 console.log("Photo upload, provider nodes, result saving and non-replay passed");
+
+
+const fixed=createFixture(true);
+const choices=await neonPhotoOptions(fixed.deps,userId);
+assert.equal(choices.find(option=>option.id==="jujuh").photo_id,pinnedFile.id);
+assert.ok(choices.find(option=>option.id==="jujuh").preview_url.endsWith("fixed-jujuh.jpg"));
+const outdated=await photoTicket(fixed.deps,userId,{job_id:id,character_id:"jujuh",photo_id:"old-photo",reference:file});
+assert.equal(outdated.status,409);
+const ticket=await photoTicket(fixed.deps,userId,{job_id:id,character_id:"jujuh",photo_id:pinnedFile.id,reference:file});
+assert.equal(ticket.status,200);
+assert.equal(ticket.body.model_selected,true);
+assert.equal(ticket.body.original,undefined);
+assert.equal(fixed.job().meta.fixed_photo_id,pinnedFile.id);
+assert.equal((await completePhoto(fixed.deps,userId,id)).status,200);
+await advancePhoto(fixed.deps,userId);
+assert.equal(fixed.calls(),1);
+console.log("Pinned photo supplied to the identity node, and outdated selection rejected");

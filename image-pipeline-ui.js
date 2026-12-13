@@ -27,7 +27,8 @@
     const input=box.querySelector('input');input.disabled=!custom;input.required=custom&&!d?.original;
     root.querySelector('[data-character-count]').textContent=custom?'Envie a foto da modelo que você quer usar.':d?.character?'Folha selecionada: '+photoCharacters.find(c=>c.id===d.character).name:'Escolha uma modelo.';
   }
-  let characterRequest=null;
+  let characterRequest=null,photoOptionsRequest=null;
+  const pinnedPhotoIds=new Map();
   const characterPreviewUrls=new Map();
   const elapsedText=start=>{
     const ms=Date.parse(start||"");if(!Number.isFinite(ms))return "Aguardando início";
@@ -56,12 +57,19 @@
   async function loadCharacters(root){
     const uid=owner;
     try{
-      if(!characterRequest)characterRequest=cloudFetch('?resource=image-pipeline-characters')
-        .catch(err=>{characterRequest=null;throw err;});
-      const r=await characterRequest;
+      const photo=root.id==='faceSwapPhoto';
+      if(photo){
+        photoOptionsRequest=cloudFetch('?resource=image-pipeline-characters&source=face_swap_photo');
+      }else if(!characterRequest){
+        characterRequest=cloudFetch('?resource=image-pipeline-characters')
+          .catch(err=>{characterRequest=null;throw err;});
+      }
+      const r=await (photo?photoOptionsRequest:characterRequest);
       if(uid!==cloudSession?.user?.id||!root.isConnected)return;
       for(const character of r.characters||[]){
-        let url=characterPreviewUrls.get(character.id);
+        if(photo)pinnedPhotoIds.set(character.id,character.photo_id);
+        const previewKey=photo?'photo:'+character.id+':'+(character.photo_id||'preset'):character.id;
+        let url=character.photo_id?null:characterPreviewUrls.get(previewKey);
         if(!url){
           const source=String(character.preview_url||"");
           const match=/^data:([^;]+);base64,(.+)$/s.exec(source);
@@ -69,8 +77,9 @@
             const bytes=Uint8Array.from(atob(match[2]),ch=>ch.charCodeAt(0));
             url=URL.createObjectURL(new Blob([bytes],{type:match[1]}));
           }else url=source;
-          characterPreviewUrls.set(character.id,url);
+          if(!character.photo_id)characterPreviewUrls.set(previewKey,url);
         }
+        if(!url)continue;
         for(const img of root.querySelectorAll('[data-character-preview="'+character.id+'"]')){
           if(img.src!==url)img.src=url;
           img.loading="lazy";img.decoding="async";img.hidden=false;
@@ -205,7 +214,7 @@
   }
   function resetOwner(){
     const id=cloudSession?.user?.id||'';if(id===owner)return;
-    owner=id;generation++;jobs=[];previewCache.clear();resultCache.clear();characterRequest=null;
+    owner=id;generation++;jobs=[];previewCache.clear();resultCache.clear();characterRequest=null;photoOptionsRequest=null;pinnedPhotoIds.clear();
     for(const url of characterPreviewUrls.values())if(url?.startsWith("blob:"))URL.revokeObjectURL(url);
     characterPreviewUrls.clear();
     for(const key of Object.keys(viewFilters))delete viewFilters[key];for(const key of Object.keys(searchTerms))delete searchTerms[key];
@@ -454,6 +463,7 @@
     try{
       const submitOwner=owner,photo=page==='faceSwapPhoto';const d=drafts[page];if(photo){if(!photoCharacters.some(c=>c.id===d?.character))throw new Error('Escolha uma folha salva ou Modelo personalizada.');if(d.character==='custom'&&!d.original)throw new Error('Selecione a foto da sua modelo.');if(!d.reference)throw new Error('Selecione a foto alvo de referência.');}else if(!d?.original)throw new Error('Selecione o arquivo de entrada.');
       if(page==='faceSwap'&&!(d.characters||[]).length)throw new Error('Escolha pelo menos uma modelo.');
+      if(photo&&d.character!=='custom'&&photoOptionsRequest)await photoOptionsRequest;
       let reference=d.reference;
       if(page==='faceSwap'){status.textContent='Extraindo primeiro frame…';reference=new File([await extractFirstFrameBlob(d.urls.original)],'primeiro-frame.jpg',{type:'image/jpeg'});}
       const describe=f=>({name:f.name,size:f.size,type:f.type});
@@ -466,7 +476,7 @@
         if(submitOwner!==cloudSession?.user?.id)throw new Error('Sessão alterada; selecione os arquivos novamente.');
         const jobId=character?(d.variantIds[character.id]||(d.variantIds[character.id]=crypto.randomUUID())):d.id;
         status.textContent='Enviando '+(character?.name||'arquivos')+' · '+(completed+1)+' de '+selected.length+'…';
-        const ticket=await request('image-pipeline-ticket',{source:sources[page],job_id:jobId,character_id:character?.id,original:photo&&d.character!=='custom'?null:describe(d.original),reference:reference?describe(reference):null});
+        const ticket=await request('image-pipeline-ticket',{source:sources[page],job_id:jobId,character_id:character?.id,...(photo&&pinnedPhotoIds.get(character?.id)?{photo_id:pinnedPhotoIds.get(character.id)}:{}),original:photo&&d.character!=='custom'?null:describe(d.original),reference:reference?describe(reference):null});
         if(!ticket.registered){
           if(!ticket.model_selected)await uploadFaceSwapPart(ticket.original,d.original,()=>{});
           if(!ticket.same_input)await uploadFaceSwapPart(ticket.reference,reference,()=>{});
