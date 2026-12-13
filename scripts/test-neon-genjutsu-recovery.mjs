@@ -177,3 +177,23 @@ assert.equal(await reconcileGenjutsuCaptureCancel({
   }
 }),"CANCELED");
 assert.equal(cancelCalls,2);
+
+class FailedPreviewSocket extends EventTarget {
+  constructor() {
+    super();
+    queueMicrotask(() => {
+      for (const prompt_id of ["9876543210123456789",taskId]) {
+        this.dispatchEvent(new MessageEvent("message",{ data:JSON.stringify({
+          type:"execution_error",data:{ prompt_id,node_id:"482",exception_type:"OutOfMemoryError" }
+        }) }));
+      }
+      this.dispatchEvent(new Event("close"));
+    });
+  }
+  close() {}
+}
+const failures = [];
+assert.equal(await watchGenjutsuOutput(channel,taskId,{
+  Socket:FailedPreviewSocket,timeout:100,onFailure:event => failures.push(genjutsuFailureDetail({failedReason:event}))
+}),null);
+assert.deepEqual(failures,["Memória da GPU insuficiente no RunningHub. Nó 482."]);
