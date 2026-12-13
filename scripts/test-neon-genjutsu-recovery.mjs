@@ -93,3 +93,65 @@ await assert.rejects(() => retryNeonOperation(async () => {
   throw Object.assign(new Error("invalid column"),{ code:"42703" });
 }),{ code:"42703" });
 assert.equal(attempts,3);
+
+const { genjutsuViewAddress, watchGenjutsuOutput } = await import("../lib/neon-genjutsu-output.js");
+const channel = "wss://www.runninghub.ai/ws?Rh-Comfy-Auth=test&Rh-Identify=fixture&clientId=fixture";
+const executed = (id,node,filename) => JSON.stringify({ type:"executed",data:{
+  prompt_id:id,node,output:{ videos:[{ filename,subfolder:"clones",type:"output" }] }
+} });
+class PreviewSocket extends EventTarget {
+  constructor(url) {
+    super();
+    assert.equal(url,channel);
+    queueMicrotask(() => {
+      for (const data of [
+        executed("9876543210123456789","482","wrong-task.mp4"),
+        executed(taskId,"481","wrong-node.mp4"),
+        executed(taskId,"482","../wrong.mp4"),
+        executed(taskId,"482","final.mp4")
+      ]) this.dispatchEvent(new MessageEvent("message",{ data }));
+    });
+  }
+  close() {}
+}
+const captured = await watchGenjutsuOutput(channel,taskId,{ Socket:PreviewSocket,timeout:100 });
+assert.deepEqual(captured,{filename:"final.mp4",subfolder:"clones",taskId,nodeId:"482"});
+assert.equal(await watchGenjutsuOutput("wss://example.com/ws?Rh-Comfy-Auth=test",taskId,{ Socket:PreviewSocket }),null);
+assert.equal(genjutsuViewAddress(channel,captured,"9876543210123456789"),null);
+const view = new URL(genjutsuViewAddress(channel,captured,taskId));
+assert.equal(view.pathname,"/view");
+assert.equal(view.searchParams.get("filename"),"final.mp4");
+
+saved = false;
+dbHealthy = true;
+claimCount = 0;
+calls.length = 0;
+const query = deps.db.query;
+const fetcher = deps.fetcher;
+const fromSocket = await advanceGenjutsuQueue({
+  ...deps,
+  watchOutput:async (address,id) => {
+    assert.equal(address,channel);
+    assert.equal(id,taskId);
+    return captured;
+  },
+  db:{ async query(sql,args) {
+    if (sql.includes("jsonb_build_object('neon_capture_file'")) {
+      assert.deepEqual(JSON.parse(args[2]),captured);
+      assert.equal(args[3],taskId);
+      calls.push("checkpoint");
+      return [{ id:job.id }];
+    }
+    return query(sql,args);
+  } },
+  async fetcher(url,options) {
+    if (url.endsWith("/outputs")) return Response.json({ code:804,data:{ netWssUrl:channel } });
+    if (url === view.href) {
+      assert.equal(calls.at(-1),"checkpoint");
+      return new Response(media,{ headers:{ "Content-Type":"video/mp4" } });
+    }
+    return fetcher(url,options);
+  }
+});
+assert.equal(fromSocket.state,"ready");
+assert.deepEqual(calls.slice(0,4),["checkpoint","verified","persisted","next"]);
