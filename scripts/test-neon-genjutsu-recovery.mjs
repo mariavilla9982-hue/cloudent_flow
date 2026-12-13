@@ -162,3 +162,18 @@ const fromSocket = await advanceGenjutsuQueue({
 });
 assert.equal(fromSocket.state,"ready");
 assert.deepEqual(calls.slice(0,4),["checkpoint","verified","persisted","next"]);
+
+const { genjutsuFailureDetail } = await import("../lib/neon-genjutsu.js");
+assert.equal(genjutsuFailureDetail({code:805,data:{failedReason:{
+  node_id:"482",exception_type:"OutOfMemoryError",exception_message:"CUDA out of memory secret=example"
+}}}),"Memória da GPU insuficiente no RunningHub. Nó 482.");
+assert.equal(genjutsuFailureDetail({code:805,data:{failedReason:{exception_message:"private data https://example.com/token"}}}),null);
+assert.equal(await reconcileGenjutsuCaptureCancel({
+  ...deps,fetcher:async (url,options) => {
+    assert.equal(JSON.parse(options.body).taskId,taskId);
+    if (url.endsWith("/status")) return Response.json({code:0,data:"RUNNING"});
+    assert(url.endsWith("/openapi/v2/query"));
+    return Response.json({status:"CANCELED",taskId});
+  }
+}),"CANCELED");
+assert.equal(cancelCalls,2);
