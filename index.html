@@ -4793,7 +4793,8 @@ async function initCloud(verifiedLogin=null){
 
   if(NEON_BACKEND){
     const neonInitialPage=currentPage;
-    await withTimeout(loadPlatformAccounts(),6000,"contas").catch(error=>console.warn("Contas Neon indisponíveis:",error));
+    // The calendar is backed by schedules in Neon and must not wait for
+    // connected-account discovery. Account metadata is loaded only when needed.
     await Promise.allSettled([
       withTimeout(syncFromBackend(),9000,"Agenda Neon")
     ]);
@@ -5590,10 +5591,20 @@ function loadCalendarQueueRows(compact=false){
 function calendarAccountId(a){return String(a?.id||a?.platform_account_id||"")}
 function calendarInstagramAccounts(){
   const allowed=new Set(["jujuhmartinss","japinhahbr"]);
-  return (platformAccounts||[]).filter(a=>
+  const loaded=(platformAccounts||[]).filter(a=>
     String(a?.platform||"").toLowerCase()==="instagram"&&
     allowed.has(String(a?.account_label||a?.username||"").replace(/^@/,"").toLowerCase())
   );
+  if(!NEON_BACKEND)return loaded;
+  // Stable Neon account IDs let the calendar render and retain schedules even
+  // while Meta accounts are disconnected or account discovery is unavailable.
+  const prepared=[
+    {id:"c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a",platform:"instagram",account_label:"jujuhmartinss",enabled:false,config:{username:"jujuhmartinss",status:"reconnect_required"}},
+    {id:"baab42af-479d-4501-88d6-598be5c4e768",platform:"instagram",account_label:"japinhahbr",enabled:false,config:{username:"japinhahbr",status:"reconnect_required"}}
+  ];
+  const byId=new Map(loaded.map(a=>[calendarAccountId(a),a]));
+  for(const account of prepared)if(!byId.has(account.id))byId.set(account.id,account);
+  return [...byId.values()];
 }
 function calendarEnsureAccount(){
   const accounts=calendarInstagramAccounts();
