@@ -76,7 +76,7 @@ function fixture(){
  partial.c.platformAccounts.push(account('unavailable','unavailable'));partial.setFail(true);
  await partial.c.refreshDashboardMultiAccount(true);
  assert(partial.elements.overview.innerHTML.includes('<strong>150</strong>'),'missing account must not blank successful totals');
- assert(partial.elements.overview.innerHTML.includes('Totais parciais'));
+ assert(partial.elements.overview.innerHTML.includes('Algumas métricas não puderam ser atualizadas'));
  const empty=fixture();empty.c.platformAccounts=[];empty.render();await empty.c.refreshDashboardMultiAccount(false);
  assert(empty.elements.overview.innerHTML.includes('Nenhuma conta Instagram'));assert(empty.elements.overview.innerHTML.includes('<strong>—</strong>'));
  new vm.Script(fs.readFileSync('sw.js','utf8'));
