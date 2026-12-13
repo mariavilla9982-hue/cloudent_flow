@@ -8057,6 +8057,7 @@ async function getSignedThumbnailUrl(path,{entity="video",id=null}={}){
       }
     }catch{}
   }
+  if(NEON_BACKEND)return null;
   const encoded=String(path).split("/").map(encodeURIComponent).join("/");
   const r=await fetch(SUPABASE_URL+"/storage/v1/object/sign/videos/"+encoded,{
     method:"POST",
