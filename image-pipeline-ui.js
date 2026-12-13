@@ -311,12 +311,13 @@
         const preview=await saved.pending;
         if(uid!==cloudSession?.user?.id||!target.isConnected)continue;
         let link=target.querySelector('a');if(!link){link=document.createElement('a');link.target='_blank';link.rel='noopener noreferrer';target.prepend(link);}
-        link.href=preview.url;link.title='Abrir imagem em tamanho original';link.setAttribute('aria-label','Abrir '+preview.label+' em tamanho original (nova aba)');
+        const previewLabel=preview.label||'Prévia';
+        link.href=preview.url;link.title='Abrir imagem em tamanho original';link.setAttribute('aria-label','Abrir '+previewLabel+' em tamanho original (nova aba)');
         let img=link.querySelector('img');if(!img){img=document.createElement('img');img.alt='Prévia do processamento';img.loading='lazy';link.append(img);}
         img.onload=()=>target.querySelector('.pipeline-job-placeholder')?.remove();
         img.onerror=()=>{img.remove();const hint=target.querySelector('.pipeline-job-placeholder span');if(hint)hint.textContent='Prévia indisponível';};
         img.src=preview.url;
-        const tag=target.querySelector('.pipeline-preview-tag');if(tag)tag.textContent=preview.label+' · Ampliar ↗';
+        const tag=target.querySelector('.pipeline-preview-tag');if(tag)tag.textContent=previewLabel+' · Ampliar ↗';
       }catch{previewCache.delete(key);const hint=target.querySelector('.pipeline-job-placeholder span');if(hint)hint.textContent='Prévia indisponível';}
     }
   }
@@ -427,7 +428,16 @@
           b.disabled=true;await request('image-pipeline-cancel',{id:b.dataset.cancel},'PATCH');await refresh();
         }
         if(b.dataset.retry){b.disabled=true;await request('image-pipeline-retry',{id:b.dataset.retry},'PATCH');await refresh();}
-        if(b.dataset.delete){b.disabled=true;await request('image-pipeline-job',{id:b.dataset.delete},'DELETE');await refresh();}
+        if(b.dataset.delete){
+          b.disabled=true;
+          const id=b.dataset.delete,uid=owner;
+          await request('image-pipeline-job',{id},'DELETE');
+          if(uid!==cloudSession?.user?.id)return;
+          generation++;
+          jobs=jobs.filter(job=>job.id!==id);
+          drawJobs();
+          await refresh();
+        }
         if(b.dataset.calendar){await loadProductionData();await openProductionScheduleModal(b.dataset.calendar,1);}
       }catch(err){root.querySelector('[data-pipeline-error]').textContent=err.message;}finally{if(b.isConnected){b.disabled=false;b.removeAttribute('aria-busy');}}
     };

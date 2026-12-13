@@ -4132,6 +4132,8 @@ body.trial-modal-open{overflow:hidden!important}
 .calendar-account-chip:hover{border-color:#464646;background:#151515;color:#fff;transform:translateY(-1px)}
 .calendar-account-chip.active{border-color:#ededed;background:#f2f2f2;color:#090909;box-shadow:0 8px 26px rgba(0,0,0,.26)}
 .calendar-account-chip img,.calendar-account-avatar{width:31px;height:31px;border-radius:50%;object-fit:cover;background:#1d1d1d;border:1px solid #343434;display:grid;place-items:center;font-size:12px;font-weight:950}
+.calendar-account-photo{position:relative;display:block;flex:0 0 auto}
+.calendar-account-photo img{position:absolute;inset:0}
 .calendar-account-chip.active img,.calendar-account-chip.active .calendar-account-avatar{border-color:#cfcfcf;background:#dedede;color:#111}
 .calendar-account-chip div{display:grid;line-height:1.1;text-align:left}
 .calendar-account-chip b{font-size:12px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4565,6 +4567,8 @@ let productionDraft={video:null,frame:null,videoUrl:null,frameUrl:null};
 // UI-only selection state. Never touches jobs until the user explicitly confirms deletion.
 let productionSelectedJobs=new Set();
 const calendarPreviewCache=new Map();
+const calendarFrameCache=new Map();
+let calendarFrameQueue=Promise.resolve();
 const trialPreviewCache=new Map();
 const thumbnailUrlCache=new Map();
 const productionThumbUrlCache=new Map();
@@ -5706,11 +5710,13 @@ function calendarAccountSwitcher(context="calendar"){
   const active=calendarEnsureAccount();
   const chip=a=>{
     const id=calendarAccountId(a),label=String(a.account_label||a.username||"Instagram"),photo=String(a?.config?.profile_picture_url||a?.profile_picture_url||"").trim();
-    const avatar=photo?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer">':'<span class="calendar-account-avatar">'+esc(label.slice(0,1).toUpperCase())+'</span>';
+    const initial='<span class="calendar-account-avatar">'+esc(label.slice(0,1).toUpperCase())+'</span>';
+    const avatar=photo?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove();">':'';
+    const accountPhoto='<span class="calendar-account-photo">'+initial+avatar+'</span>';
     const rows=calendarAllQueueRows?calendarAccountCapacity(id):null;
     const free=rows?rows.reduce((n,x)=>n+x.free,0):null;
     const action="selectCalendarAccount("+JSON.stringify(id)+","+JSON.stringify(context)+")";
-    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(a.enabled===false?'Conta desconectada':free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
+    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+accountPhoto+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(a.enabled===false?'Conta desconectada':free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
   };
   const items=accounts.filter(a=>a.config?.scale_role!=="child"||!accounts.some(parent=>parent.id===a.config?.scale_link?.mother_id)).map(a=>{
     if(a.config?.scale_role!=="mother")return chip(a);
@@ -5776,7 +5782,7 @@ async function syncFromBackend(rows=null){
     state.slots[keyFor(date,slot)]={
       cloud:true,scheduleId:row.id,videoId:row.video_id,name:v.file_name||"Vídeo",
       size:v.size_bytes||0,type:v.mime_type||"video/mp4",caption:v.caption||"",automaticCaption:row.instagram_calendar_caption!=null,storagePath:v.storage_path||"",storageProvider:v.storage_provider||"supabase",
-      thumbnailPath:v.thumbnail_storage_path||"",
+      thumbnailPath:v.thumbnail_storage_path||"",publishedThumbnail:row.published_thumbnail||"",
       coverOffsetMs:Number(v.cover_offset_ms||3500),coverStrategy:v.cover_strategy||"auto_after_3s",
       time,status:row.status||"scheduled",lastError:row.last_error||null,scheduledAt:row.scheduled_at,publishedAt:row.published_at||null,
       instagramMediaId:row.instagram_media_id||null,calendarMetrics:row.calendar_metrics||null,pretrial:row.pretrial||null,trialVideoId:row.trial_video_id||null,
@@ -8121,27 +8127,53 @@ function setupCalendarVideoThumbs(){
   items.forEach(el=>calendarPreviewObserver.observe(el));
 }
 
+function getCalendarFrameUrl(x,el){
+  if(!NEON_BACKEND||!x.cloud||x.storageProvider!=="r2"||!x.storagePath)return Promise.resolve(null);
+  const key=(cloudSession?.user?.id||"")+":"+x.storagePath;
+  if(calendarFrameCache.has(key))return calendarFrameCache.get(key);
+  const queued=calendarFrameQueue.catch(()=>{}).then(async()=>{
+    if(!el.isConnected)return null;
+    const source=await getScheduledPreviewUrl(x);
+    const frame=await extractFirstFrameBlob(source,{offset:Number(x.coverOffsetMs||0)/1000,maxWidth:180,crossOrigin:true});
+    return URL.createObjectURL(frame);
+  });
+  calendarFrameQueue=queued;
+  calendarFrameCache.set(key,queued);
+  queued.then(url=>{if(!url&&calendarFrameCache.get(key)===queued)calendarFrameCache.delete(key)},()=>{
+    if(calendarFrameCache.get(key)===queued)calendarFrameCache.delete(key);
+  });
+  if(calendarFrameCache.size>80){
+    const oldest=calendarFrameCache.keys().next().value;
+    const previous=calendarFrameCache.get(oldest);
+    calendarFrameCache.delete(oldest);
+    previous.then(url=>{if(url)URL.revokeObjectURL(url)},()=>{});
+  }
+  return queued;
+}
+
 async function loadCalendarVideoThumb(el){
   if(!el||el.dataset.loading==="1"||el.dataset.loaded==="1")return;
-  const date=el.dataset.date,slot=Number(el.dataset.slot);
-  const x=slotData(date,slot);
+  const x=slotData(el.dataset.date,Number(el.dataset.slot));
   if(!x)return;
   el.dataset.loading="1";
   try{
-    let url=null;
-    if(x.cloud&&x.thumbnailPath){
-      url=await getSignedThumbnailUrl(x.thumbnailPath,{entity:"video",id:x.videoId});
-    }
-    if(!url)throw new Error("thumbnail_unavailable");
+    const stored=x.cloud&&x.thumbnailPath?await getSignedThumbnailUrl(x.thumbnailPath,{entity:"video",id:x.videoId}):null;
+    const instagram=/^https:\/\/[^/]+\.(?:cdninstagram\.com|fbcdn\.net)\//i.test(x.publishedThumbnail||"")?x.publishedThumbnail:null;
     const img=document.createElement("img");
-    img.src=url;
     img.alt="Capa do vídeo";
-    img.loading="lazy";
     img.decoding="async";
     img.setAttribute("aria-hidden","true");
-    img.onload=()=>{el.classList.add("is-loaded");auditMediaAccess("thumbnail",{videoId:x.videoId,bytes:120000})};
-    img.onerror=()=>{el.classList.add("is-unavailable")};
+    const show=url=>new Promise(resolve=>{
+      if(!url||!el.isConnected){resolve(false);return;}
+      img.onload=()=>resolve(true);
+      img.onerror=()=>resolve(false);
+      img.src=url;
+    });
+    if(!await show(stored||instagram)&&!await show(await getCalendarFrameUrl(x,el)))throw new Error("thumbnail_unavailable");
+    if(!el.isConnected)return;
     el.prepend(img);
+    el.classList.add("is-loaded");
+    if(stored)auditMediaAccess("thumbnail",{videoId:x.videoId,bytes:120000});
     el.dataset.loaded="1";
   }catch{
     el.classList.add("is-unavailable");
@@ -10907,39 +10939,47 @@ function updateFrameExtractorText(value){frameExtractorLinksText=value}
 function frameLinks(){
   return [...new Set(String(frameExtractorLinksText||"").split(/\s+/).map(x=>x.trim()).filter(Boolean))];
 }
-async function extractFirstFrameBlob(videoUrl){
+async function extractFirstFrameBlob(videoUrl,{offset=null,maxWidth=null,crossOrigin=false}={}){
   return new Promise((resolve,reject)=>{
     const video=document.createElement("video");
     video.muted=true;video.playsInline=true;video.preload="auto";
-    let done=false;
-    const fail=msg=>{if(done)return;done=true;video.remove();reject(new Error(msg))};
+    if(crossOrigin)video.crossOrigin="anonymous";
+    let done=false, seekingCover=false,encodingCover=false,timer;
+    const cleanup=()=>{clearTimeout(timer);video.removeAttribute("src");video.load();video.remove();};
+    const fail=msg=>{if(done)return;done=true;cleanup();reject(new Error(msg))};
     const capture=()=>{
-      if(done)return;
+      if(done||encodingCover)return;
       try{
         const w=video.videoWidth,h=video.videoHeight;
         if(!w||!h)return fail("Não consegui ler o primeiro frame.");
         const canvas=document.createElement("canvas");
-        canvas.width=w;canvas.height=h;
+        canvas.width=maxWidth?Math.min(maxWidth,w):w;canvas.height=Math.max(1,Math.round(h*canvas.width/w));
         const ctx=canvas.getContext("2d");
-        ctx.drawImage(video,0,0,w,h);
+        ctx.drawImage(video,0,0,canvas.width,canvas.height);
+        encodingCover=true;
         canvas.toBlob(blob=>{
+          if(done)return;
           if(!blob)return fail("Falha ao gerar o primeiro frame.");
-          done=true;video.remove();resolve(blob);
-        },"image/jpeg",0.96);
+          done=true;cleanup();resolve(blob);
+        },"image/jpeg",maxWidth?0.8:0.96);
       }catch(e){fail(e.message||"Falha ao capturar frame.")}
     };
     video.onerror=()=>fail("Não consegui abrir o arquivo de vídeo.");
     video.onloadedmetadata=()=>{
       try{
-        const target=Math.min(0.01,Math.max(0,(video.duration||0)/1000));
-        if(video.seekable?.length&&target>0)video.currentTime=target;
+        const target=offset===null?Math.min(0.01,Math.max(0,(video.duration||0)/1000)):
+          Math.max(0,Math.min(offset,video.duration-0.1));
+        if(video.seekable?.length&&target>0){
+          video.currentTime=target;
+          seekingCover=offset!==null;
+        }
       }catch{}
     };
-    video.onseeked=capture;
-    video.onloadeddata=()=>setTimeout(()=>{if(!done)capture()},100);
+    video.onseeked=()=>{seekingCover=false;capture()};
+    video.onloadeddata=()=>setTimeout(()=>{if(!seekingCover)capture()},100);
+    timer=setTimeout(()=>fail("Tempo esgotado ao extrair o primeiro frame."),maxWidth?10000:30000);
     video.src=videoUrl;
     video.load();
-    setTimeout(()=>fail("Tempo esgotado ao extrair o primeiro frame."),30000);
   });
 }
 async function cleanupFrameSource(path){

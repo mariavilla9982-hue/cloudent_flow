@@ -1,4 +1,4 @@
-import { refreshNeonInstagramDashboard, runNeonGenjutsu, tickNeonInstagramAgenda } from "../../lib/neon-instagram-worker.js";
+import { refreshNeonInstagramDashboard, runNeonGenjutsu, tickNeonInstagramAgenda, tickNeonRunningHubPoints } from "../../lib/neon-instagram-worker.js";
 
 const TRIGGERS = { "/tick":"cloudentflow-agenda", "/metrics":"cloudentflow-metrics", "/genjutsu":"cloudentflow-genjutsu" };
 
@@ -22,9 +22,12 @@ export default {
       return Response.json(state, { headers:{ "Cache-Control":"no-store" } });
     }
     if (path === "/metrics") {
-      const accounts = await refreshNeonInstagramDashboard();
+      const [accounts,points] = await Promise.all([
+        refreshNeonInstagramDashboard(),
+        tickNeonRunningHubPoints().catch(() => ({ available:false }))
+      ]);
       const ok = accounts.some(account => account.synced || account.followers != null || account.throttled);
-      console.log("cloudentflow-metrics", JSON.stringify({ ok, accounts }));
+      console.log("cloudentflow-metrics", JSON.stringify({ ok, accounts, points }));
       return Response.json({ ok, accounts }, { status:ok ? 200 : 502, headers:{ "Cache-Control":"no-store" } });
     }
     const mode = process.env.CF_NEON_AGENDA_DIAGNOSE === "true" ? "diagnose" : "run";

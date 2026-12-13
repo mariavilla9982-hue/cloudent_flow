@@ -27,7 +27,7 @@
       "maxDuration": 120
     },
     "api/auth-recovery.js": {
-      "includeFiles": "supabase/functions/_shared/{image-pipeline-characters,genjutsu-gemini,genjutsu-instructions,genjutsu-readiness,genjutsu-fixed-models}.ts",
+      "includeFiles": "supabase/functions/{cloudent-api/panel-view,_shared/image-pipeline-characters,_shared/genjutsu-gemini,_shared/genjutsu-instructions,_shared/genjutsu-readiness,_shared/genjutsu-fixed-models,_shared/runninghub-points,_shared/points-statement}.ts",
       "maxDuration": 60
     }
   },
