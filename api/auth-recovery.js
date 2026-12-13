@@ -3,7 +3,7 @@ import { appOrigin } from "../lib/app-origins.js";
 import { hasNeonSessionCookie, neonLogin, neonSession, neonLogout, neonRequestPasswordReset, neonResetPassword, neonHealth, isNeonAdminEmail, neonSendEmailVerificationOtp, neonVerifyEmailOtp, neonSendPasswordResetOtp, neonResetPasswordOtp } from "../lib/neon-auth.js";
 import { createCipheriv, createDecipheriv, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
-import neonCore, { runNeonInstagramWorker } from "../lib/neon-core.js";
+import neonCore, { runNeonInstagramWorker, runningHubCheck } from "../lib/neon-core.js";
 
 function send(res,status,body){
   res.statusCode=status;
@@ -309,6 +309,9 @@ async function handleCredentials(req,res) {
     const meta=CREDENTIALS[credentialKey];
     if(!meta)return send(res,400,{ok:false,error:"invalid_credential_type"});
     if(secret.length<8||secret.length>8192)return send(res,400,{ok:false,error:"invalid_secret_length"});
+    if(credentialKey==="runninghub_api_key"&&!(await runningHubCheck(secret))){
+      return send(res,400,{ok:false,error:"runninghub_api_key_rejected"});
+    }
     const sealed=sealCredential(secret,key);
     await sql`insert into cloudent_private.api_credentials (credential_key,provider,account_label,ciphertext,nonce,auth_tag,updated_at)
       values (${credentialKey},${meta.provider},${meta.account},${sealed.ciphertext},${sealed.nonce},${sealed.auth_tag},now())

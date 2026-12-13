@@ -9616,12 +9616,28 @@ function runningHubFormPayload(){
     concurrency:Number($("#settingsRhConcurrency")?.value||1)
   };
 }
+async function runningHubSettingsPayload(){
+  const payload=runningHubFormPayload();
+  if(!NEON_BACKEND)return payload;
+  const key=payload.apiKey.trim();
+  if(key){
+    const response=await fetch("/api/auth-recovery?action=credentials",{
+      method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({key:"runninghub_api_key",secret:key})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||"Falha ao validar a chave do RunningHub.");
+    if($("#settingsRhApiKey"))$("#settingsRhApiKey").value="";
+  }
+  delete payload.apiKey;
+  return payload;
+}
 async function saveRunningHubConfig(){
   try{
     await cloudFetch("?action=runninghub-config",{
       method:"PATCH",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(runningHubFormPayload())
+      body:JSON.stringify(await runningHubSettingsPayload())
     });
     await loadProductionData();
     settings();
@@ -9638,7 +9654,7 @@ async function testRunningHubConfig(){
     await cloudFetch("?action=runninghub-config",{
       method:"PATCH",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(runningHubFormPayload())
+      body:JSON.stringify(await runningHubSettingsPayload())
     });
     const r=await cloudFetch("?action=runninghub-test",{
       method:"PATCH",
