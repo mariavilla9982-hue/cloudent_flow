@@ -4800,6 +4800,15 @@ async function initCloud(verifiedLogin=null){
     ]);
     nav();
     showPage(neonInitialPage);
+    // Hydrate account labels/status in the background; failure must never
+    // block or erase the schedule list already loaded from Neon.
+    void loadPlatformAccounts().then(async loaded=>{
+      if(!loaded||!cloudSession)return;
+      try{
+        await syncFromBackend(calendarAllQueueRows||null);
+        if(currentPage==="calendar")calendarPage();
+      }catch(error){console.warn("Account metadata hydration skipped:",error?.message||error);}
+    });
     return;
   }
 
