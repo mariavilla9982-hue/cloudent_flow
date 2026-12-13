@@ -60,6 +60,7 @@
     if(display?.label)return display.label;
     const child=job.production,m=job.meta||{},state=child?.genjutsu;
     if(child?.result_video_id){
+      if(state?.captureCancel==='unverified')return 'Vídeo pronto · RunningHub não confirmou a parada';
       if(state?.captureCancel==='refused')return 'Vídeo salvo · RunningHub recusou a parada';
       if(['pending','requested'].includes(state?.captureCancel))return 'Vídeo salvo · aguardando encerramento da task';
       return child.status==='ready'?'Vídeo pronto':'Vídeo salvo · encerrando task';

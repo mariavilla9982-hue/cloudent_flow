@@ -197,3 +197,14 @@ assert.equal(await watchGenjutsuOutput(channel,taskId,{
   Socket:FailedPreviewSocket,timeout:100,onFailure:event => failures.push(genjutsuFailureDetail({failedReason:event}))
 }),null);
 assert.deepEqual(failures,["Memória da GPU insuficiente no RunningHub. Nó 482."]);
+
+const missingAfterStop = async (url,options) => {
+  assert.equal(JSON.parse(options.body).taskId,taskId);
+  if (url.endsWith("/status")) return Response.json({code:807});
+  assert(url.endsWith("/openapi/v2/query"));
+  return Response.json({});
+};
+assert.equal(await reconcileGenjutsuCaptureCancel({...deps,fetcher:missingAfterStop}),"pending");
+job.meta.neon_cancel_observation = { legacyCode:807,v2Status:null };
+assert.equal(await reconcileGenjutsuCaptureCancel({...deps,fetcher:missingAfterStop}),"unverified");
+assert.equal(cancelCalls,2);
