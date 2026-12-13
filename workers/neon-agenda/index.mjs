@@ -1,6 +1,6 @@
-import { refreshNeonInstagramDashboard, runNeonGenjutsu, tickNeonInstagramAgenda, tickNeonRunningHubPoints } from "../../lib/neon-instagram-worker.js";
+import { refreshNeonInstagramDashboard, runNeonGenjutsu, tickNeonInstagramAgenda, tickNeonRunningHubPoints, tickNeonFaceSwapPhotos } from "../../lib/neon-instagram-worker.js";
 
-const TRIGGERS = { "/tick":"cloudentflow-agenda", "/metrics":"cloudentflow-metrics", "/genjutsu":"cloudentflow-genjutsu" };
+const TRIGGERS = { "/tick":"cloudentflow-agenda", "/metrics":"cloudentflow-metrics", "/genjutsu":"cloudentflow-genjutsu", "/photo":"cloudentflow-face-photo" };
 
 export default {
   async fetch(request) {
@@ -16,6 +16,11 @@ export default {
       return new Response(null, { status: 401 });
     }
 
+    if (path === "/photo") {
+      const state = await tickNeonFaceSwapPhotos();
+      console.log("cloudentflow-face-photo",JSON.stringify(state));
+      return Response.json(state,{ headers:{ "Cache-Control":"no-store" } });
+    }
     if (path === "/genjutsu") {
       const state = await runNeonGenjutsu(process.env.CF_NEON_GENJUTSU_DIAGNOSE === "true");
       console.log("cloudentflow-genjutsu", JSON.stringify(state));
