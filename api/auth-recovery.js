@@ -385,8 +385,19 @@ export default async function handler(req,res){
   }
 
   if(action==="health"){
-    const health=await neonHealth();
-    return send(res,health.ok?200:503,{ok:health.ok,backend:"neon",error:health.ok?null:"neon_auth_unavailable"});
+    const databaseUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
+    const [auth,database]=await Promise.all([
+      neonHealth(),
+      databaseUrl
+        ? Promise.resolve().then(()=>neon(databaseUrl)`select id from public.workspaces limit 0`).then(()=>true,()=>false)
+        : false
+    ]);
+    const ok=auth.ok&&database;
+    return send(res,ok?200:503,{
+      ok,backend:"neon",auth:auth.ok?"reachable":"unavailable",
+      database:database?"reachable":"unavailable",
+      error:ok?null:!auth.ok?"neon_auth_unavailable":"neon_core_database_unavailable"
+    });
   }
 
   if(action==="login"){

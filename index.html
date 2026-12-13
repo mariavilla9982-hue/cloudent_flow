@@ -5805,12 +5805,14 @@ async function syncAllCloudSlots(){
   const jobs=[];
   for(const x of Object.values(state.slots)){
     if(!x?.cloud||!x.scheduleId) continue;
+    const status=backendScheduleStatus(x.status);
+    if(NEON_BACKEND&&(!["scheduled","queued","failed"].includes(status)||Date.parse(x.scheduledAt)<=Date.now()))continue;
     jobs.push(cloudFetch("?action=schedule",{
       method:"PATCH",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({
         id:x.scheduleId,
         scheduled_at:x.scheduledAt,
-        status:backendScheduleStatus(x.status),
+        status,
         smart_mode:x.smartMode||"manual",
         smart_strategy:x.smartStrategy||(x.smartMode==="auto"?"tested":"manual"),
         smart_strategy_locked:!!x.smartStrategyLocked,
@@ -9542,7 +9544,15 @@ async function getProductionResultUrl(id,name="preview.mp4",download=false,signa
     const path=download?"?resource=production-download&mode=link&name="+encodeURIComponent(name):"?resource=production-preview&kind=result";
     for(let attempt=0;attempt<2;attempt++){
       const headers={Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
-      const res=await fetch(EDGE_URL+path+"&id="+encodeURIComponent(id),{headers,signal:controller.signal});
+      const mediaPath=path+"&id="+encodeURIComponent(id);
+      if(NEON_BACKEND){
+        const data=await cloudFetch(mediaPath,{signal:controller.signal});
+        if(!cloudSession||cloudSession.user?.id!==owner)throw new Error("A sessão mudou. Abra o vídeo novamente.");
+        const url=new URL(data?.url||"");
+        if(url.protocol!=="https:")throw new Error("O link do vídeo não está disponível.");
+        return url.href;
+      }
+      const res=await fetch(EDGE_URL+mediaPath,{headers,signal:controller.signal});
       if(res.status===401&&attempt===0&&await withTimeout(refreshCloudSession(),10000,"renovação da sessão"))continue;
       let data=null;try{data=await res.json()}catch{}
       if(!res.ok)throw new Error(responseErrorMessage(data,res.status));
