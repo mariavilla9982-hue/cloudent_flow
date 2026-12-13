@@ -7987,7 +7987,8 @@ async function addVideoToSlot(file,date,slot,time=null,caption="",smartMode="aut
   const [h,m]=t.split(":").map(Number),at=new Date(date+"T00:00:00");at.setHours(h,m,0,0);
   const res=await uploadScheduledVideoDirect(file,{scheduledAt:at.toISOString(),caption,smartMode,smartStrategy:strategy,platform:"instagram",platformAccountId:accountId});
   const schedule=res.schedule,video=res.video;
-  const clean=await runMediaCleaner("video",video.id,{quiet:true});
+  // Neon uploads go straight to Backblaze. The legacy cleaner is a Supabase endpoint and is not part of this scheduling path; do not turn a successful upload into a visible scheduling failure.
+  const clean=NEON_BACKEND?{status:"skipped",reason:"media_cleaner_not_migrated",target_path:video.storage_path,thumbnail_path:video.thumbnail_storage_path}:await runMediaCleaner("video",video.id,{quiet:true});
   const effectivePath=clean?.status==="ready"&&clean?.target_path?clean.target_path:(video.storage_path||"");
   if(calendarEnsureAccount()!==accountId){await syncFromBackend();return true;}
   if(String(schedule.platform_account_id)!==accountId)throw new Error("O agendamento retornou uma conta diferente da selecionada.");
