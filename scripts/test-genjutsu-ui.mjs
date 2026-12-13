@@ -23,6 +23,7 @@ const c=vm.createContext({window:{CloudentConfig:{supabaseUrl:'https://project.s
   closeModal:()=>{modalHost.innerHTML='';},cloudFetch:async(path,options)=>{
     calls.push({path,body:options?.body?JSON.parse(options.body):null});
     if(path.includes('action=image-pipeline-job'))return deleteReply;
+    if(path.includes('resource=genjutsu-readiness'))return {active:true,readiness:{ready:true},queue:{promptConcurrency:1}};
     if(path.includes('resource=image-pipeline-characters')){assert(path.includes('metadata=1'));return {characters:[{id:'jujuh',name:'Jujuh'}]};}
     if(path.includes('resource=image-pipeline&'))return {jobs:[...failedJobs,...(recoveryJob?[recoveryJob]:[]),{id:'existing',status:'waiting',meta:{video_workflow:{key:'genjutsu'},source_file_name:'<unsafe>',character_name:'Jujuh',stage:'control_motion'},production:{id:'existing',status:'running',result_video_id:'saved',genjutsu:{providerPending:true}}},{id:'other',meta:{video_workflow:{key:'motion_control'}}}]};
     if(path.includes('action=image-pipeline-retry-genjutsu'))return new Promise(resolve=>{resolveBulk=resolve;});
@@ -38,7 +39,7 @@ let visibilityChanged;document.addEventListener=(name,fn)=>{if(name==='visibilit
 vm.runInContext(fs.readFileSync('genjutsu-ui.js','utf8'),c);
 c.window.CloudentGenjutsu.render(container);
 await new Promise(setImmediate);await new Promise(setImmediate);
-assert(nodes.get('[data-gen-config]').textContent.includes('Ultra 84 GB'));
+assert(nodes.get('[data-gen-config]').textContent.includes('1 vídeo por vez'));
 assert(nodes.get('[data-gen-jobs]').innerHTML.includes('data-download="existing"'));
 assert.match(nodes.get('[data-gen-jobs]').innerHTML,/data-calendar="existing" disabled aria-describedby=/);
 assert.match(nodes.get('[data-gen-jobs]').innerHTML,/O agendamento será liberado/);

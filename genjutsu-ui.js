@@ -326,11 +326,9 @@
       if(!characters.length){const r=await cloudFetch('?resource=image-pipeline-characters&metadata=1');if(uid!==cloudSession?.user?.id||rev!==revision)return;characters=(r.characters||[]).map(c=>({id:c.id,name:c.name}));drawEntries();}
       if(!fixedModels.length){const r=await cloudFetch('?resource=image-pipeline-genjutsu-models');if(uid!==cloudSession?.user?.id||rev!==revision)return;fixedModels=r.models||[];drawDraft();}
       if(Date.now()-lastCheck>60000){
-        const url=(window.CloudentConfig?.supabaseUrl||'')+'/functions/v1/cloudent-genjutsu';
-        const response=await fetch(url,{headers:{Authorization:'Bearer '+cloudSession.access_token,apikey:SUPABASE_KEY},cache:'no-store',signal:AbortSignal.timeout(15000)});
+        const status=await cloudFetch('?resource=genjutsu-readiness',{signal:AbortSignal.timeout(20000)});
         if(uid!==cloudSession?.user?.id||rev!==revision)return;
-        if(!response.ok)throw new Error('Não foi possível confirmar a configuração do Genjutsu.');
-        const status=await response.json();const limit=root()?.querySelector('[data-gen-prompt-limit]');if(limit)limit.value=String(status.queue?.promptConcurrency||1);readiness=status.active?status.readiness:null;lastCheck=Date.now();
+        const limit=root()?.querySelector('[data-gen-prompt-limit]');if(limit)limit.value=String(status.queue?.promptConcurrency||1);readiness=status.active?status.readiness:null;lastCheck=Date.now();
         const label=root()?.querySelector('[data-gen-config]');if(label)label.textContent=readiness?.ready?(status.queue?.promptConcurrency===1?'LLM conectada · fila serial · 1 vídeo por vez':'LLM conectada · Ultra 84 GB · até 2 vídeos · prompts independentes'):readiness?.runninghub?.available?'RunningHub disponível · use um prompt manual enquanto o Gemini estiver indisponível.':'Configuração pendente no servidor. Nenhum envio será iniciado.';drawEntries();
       }
     }catch(error){if(uid===cloudSession?.user?.id&&rev===revision)message(error.message,true);}
@@ -530,8 +528,7 @@
       if(busy)return;
       if(event.target.hasAttribute?.('data-gen-prompt-limit')){
         const input=event.target;input.disabled=true;
-        try{const response=await fetch((window.CloudentConfig?.supabaseUrl||'')+'/functions/v1/cloudent-genjutsu',{method:'POST',headers:{Authorization:'Bearer '+cloudSession.access_token,apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'prompt-concurrency',value:Number(input.value)}),signal:AbortSignal.timeout(15000)});
-          if(!response.ok)throw new Error('Não foi possível alterar o limite dos prompts.');message('Limite de preparação atualizado.');
+        try{await request('genjutsu-config',{value:Number(input.value)});message('Limite de preparação atualizado.');
         }catch(error){message(error.message,true);lastCheck=0;await refresh();}finally{input.disabled=false;}return;
       }
       if(event.target.dataset.genFile){

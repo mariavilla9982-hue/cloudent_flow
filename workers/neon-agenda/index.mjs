@@ -1,6 +1,6 @@
-import { refreshNeonInstagramDashboard, tickNeonInstagramAgenda } from "../../lib/neon-instagram-worker.js";
+import { refreshNeonInstagramDashboard, runNeonGenjutsu, tickNeonInstagramAgenda } from "../../lib/neon-instagram-worker.js";
 
-const TRIGGERS = { "/tick":"cloudentflow-agenda", "/metrics":"cloudentflow-metrics" };
+const TRIGGERS = { "/tick":"cloudentflow-agenda", "/metrics":"cloudentflow-metrics", "/genjutsu":"cloudentflow-genjutsu" };
 
 export default {
   async fetch(request) {
@@ -16,6 +16,11 @@ export default {
       return new Response(null, { status: 401 });
     }
 
+    if (path === "/genjutsu") {
+      const state = await runNeonGenjutsu(process.env.CF_NEON_GENJUTSU_DIAGNOSE === "true");
+      console.log("cloudentflow-genjutsu", JSON.stringify(state));
+      return Response.json(state, { headers:{ "Cache-Control":"no-store" } });
+    }
     if (path === "/metrics") {
       const accounts = await refreshNeonInstagramDashboard();
       const ok = accounts.some(account => account.synced || account.followers != null || account.throttled);

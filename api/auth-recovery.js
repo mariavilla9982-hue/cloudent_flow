@@ -25,7 +25,8 @@ const CREDENTIALS = Object.freeze({
   r2_secret_access_key: { provider: "backblaze_r2", account: "Backblaze R2" },
   r2_bucket: { provider: "backblaze_r2", account: "Backblaze R2" },
   r2_endpoint: { provider: "backblaze_r2", account: "Backblaze R2" },
-  runninghub_api_key: { provider: "runninghub", account: "RunningHub" }
+  runninghub_api_key: { provider: "runninghub", account: "RunningHub" },
+  gemini_api_key: { provider: "gemini", account: "GENJUTSU" }
 });
 function credentialDb() {
   const url=String(process.env.NEON_DATABASE_URL||"").trim();
