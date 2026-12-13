@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync('dashboard-multi-account-patch.js','utf8');
-const ids=['c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a','7160f95b-a23c-4f28-a5b8-9502a856e091'];
+const ids=['c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a','baab42af-479d-4501-88d6-598be5c4e768'];
 let fixed=new Date('2026-10-29T19:30:00Z');
 class Clock extends Date{constructor(...args){super(...(args.length?args:[fixed]))}static now(){return fixed.getTime()}}
 const account=(id,label)=>({id,account_label:label,config:{username:label},enabled:true,platform:'instagram'});
@@ -9,7 +9,7 @@ function fixture(){
  const elements={overview:{innerHTML:''},pageTitle:{textContent:''}};let requests=[],fail=false,delay=null;
  const c=vm.createContext({window:{},document:{getElementById:id=>elements[id]||null,createElement:()=>({}),head:{appendChild:()=>{}}},Date:Clock,Intl,Map,Set,console,
   cloudSession:{user:{id:'owner'}},cloudAccess:{role:'admin'},cloudLoading:false,currentPage:'overview',
-  platformAccounts:[account(ids[0],'jujuhmartinss'),account(ids[1],'sahryjapah'),{...account('old','sahrylinns'),enabled:false},{...account('disabled','old'),enabled:false}],
+  platformAccounts:[account(ids[0],'jujuhmartinss'),account(ids[1],'japinhahbr'),{...account('old','sahrylinns'),enabled:false},{...account('disabled','old'),enabled:false}],
   IG_METRICS_URL:'https://test/metrics',IG_FOLLOWERS_STATUS_URL:'https://test/followers',
   overview:()=>{},syncDashboardLiveMetrics:async()=>{throw Error('legacy sync must not run on dashboard')},
   loadingShell:()=>'<p>Loading</p>',loadPlatformAccounts:async()=>{},
