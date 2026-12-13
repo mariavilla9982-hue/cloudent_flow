@@ -20,9 +20,9 @@ assert.equal(vm.runInContext('calendarFilterQueueRows(rows).map(r=>r.id).join()'
 ctx.platformAccounts=[{id:'B',platform:'instagram',account_label:'japinhahbr'}];
 assert.equal(vm.runInContext('calendarFilterQueueRows(rows).map(r=>r.id).join()',ctx),'2');
 vm.runInContext('calendarActiveAccountId="REMOVED"',ctx);
-assert.equal(vm.runInContext('calendarEnsureAccount()',ctx),'');
-assert.equal(vm.runInContext('calendarEnsureAccount()',ctx),'');
-assert.equal(vm.runInContext('calendarFilterQueueRows(rows).length',ctx),0);
+assert.equal(vm.runInContext('calendarEnsureAccount()',ctx),'B');
+assert.equal(vm.runInContext('calendarEnsureAccount()',ctx),'B');
+assert.equal(vm.runInContext('calendarFilterQueueRows(rows).map(r=>r.id).join()',ctx),'2');
 ctx.platformAccounts=[];
 assert.equal(vm.runInContext('calendarFilterQueueRows(rows).length',ctx),0);
 
