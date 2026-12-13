@@ -34,6 +34,10 @@
     {
       "path": "/api/foryou-worker-wake",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/auth-recovery?action=instagram-worker&mode=run",
+      "schedule": "*/15 * * * *"
     }
   ],
   "headers": [
@@ -138,14 +142,5 @@
       "source": "/metrics",
       "destination": "/api/route-guard?path=metrics"
     }
-  ],
-  "schedules": {
-    "instagram-publish-worker": {
-      "schedule": "*/15 * * * *",
-      "timezone": "America/Recife",
-      "jitter": 15,
-      "path": "/api/auth-recovery?action=instagram-worker&mode=run",
-      "requestMethod": "GET"
-    }
-  }
+  ]
 }
