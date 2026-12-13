@@ -11,7 +11,7 @@ const rows=[{id:'S',platform:'instagram',platform_account_id:'A',scheduled_at:da
 const messages=[];let payload,readPath,writePath;
 const ctx=vm.createContext({
   AbortController,setTimeout,clearTimeout,
-  localStorage:{getItem:()=> 'A',setItem(){}},platformAccounts:[{id:'A',platform:'instagram',username:'alpha'},{id:'B',platform:'instagram',username:'beta'},{id:'X',platform:'x',username:'x'}],
+  localStorage:{getItem:()=> 'A',setItem(){}},platformAccounts:[{id:'A',platform:'instagram',account_label:'jujuhmartinss',username:'alpha'},{id:'B',platform:'instagram',account_label:'japinhahbr',username:'beta'},{id:'X',platform:'x',username:'x'}],
   state:{slots:{},defaultTimes:['07:30','09:30','13:00','15:00','18:00']},weekDates:()=>[new Date(day+'T00:00:00')],calendarDayVolume:()=>5,
   localISO:d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,
   $:key=>elements[key],document:{querySelectorAll:()=>[]},esc:s=>String(s),minutesOf:t=>/^\d{2}:\d{2}$/.test(t||'')?Number(t.slice(0,2))*60+Number(t.slice(3)):NaN,
