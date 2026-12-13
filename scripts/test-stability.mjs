@@ -1,6 +1,19 @@
 // Supported offline regressions. SQL generators and historical fixtures are tracked separately.
+import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import process from 'node:process';
+import {igWorkerGraphBase,igWorkerProfilePath,igWorkerAccountTypeAllowed} from '../lib/neon-core.js';
+
+const metaTarget={externalId:'17841447116455294'};
+assert.equal(igWorkerGraphBase({api_mode:'unified_login'}),'https://graph.facebook.com/v27.0');
+assert.equal(igWorkerProfilePath({api_mode:'unified_login'},metaTarget),'17841447116455294?fields=id,username');
+assert.equal(igWorkerAccountTypeAllowed({api_mode:'unified_login'},''),true);
+assert.equal(igWorkerGraphBase({api_mode:'facebook_login'}),'https://graph.facebook.com/v26.0');
+assert.equal(igWorkerGraphBase({api_mode:'instagram_login'}),'https://graph.instagram.com/v26.0');
+assert.equal(igWorkerProfilePath({api_mode:'instagram_login'},metaTarget),'me?fields=id,user_id,username,account_type');
+assert.equal(igWorkerAccountTypeAllowed({api_mode:'instagram_login'},'BUSINESS'),true);
+assert.equal(igWorkerAccountTypeAllowed({api_mode:'instagram_login'},'PERSONAL'),false);
+console.log('PASS Instagram worker Meta Unified Login endpoint and account validation');
 const tests=[
   "scripts/test-production-worker-boot.mjs",
   "scripts/test-account-summary.mjs",
