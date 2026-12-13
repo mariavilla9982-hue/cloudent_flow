@@ -4731,7 +4731,7 @@ async function initCloud(verifiedLogin=null){
   if(!cloudSession){location.replace("/api/auth-recovery?action=form");return;}
   try{
     const claims=JSON.parse(atob(String(cloudSession.access_token||"").split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
-    const neonAuthUrl=String(window.CloudentConfig?.neonAuthUrl||"");
+    const neonAuthUrl=String(typeof window!=="undefined"?window.CloudentConfig?.neonAuthUrl||"":"");
     const neonIssuerOrigin=neonAuthUrl?new URL(neonAuthUrl).origin:"";
     let claimIssuerOrigin="";
     try{claimIssuerOrigin=new URL(String(claims.iss||"")).origin}catch{}
