@@ -5304,10 +5304,12 @@ async function loadInstagramMetricsStored(){
   }catch(e){if(version===metricsLoadVersion&&uid===cloudSession?.user?.id){metricsDataError=e.message;console.warn("Stored Instagram metrics unavailable:",e)}}
 }
 
+let dashboardLastLiveRequestAt=0;
 async function syncDashboardLiveMetrics(force=false){
   if(!cloudSession||!instagramIntegration?.enabled||dashboardLiveSyncInFlight)return;
   const now=Date.now();
-  if(!force&&now-dashboardLiveUpdatedAt<55000)return;
+  if(!force&&now-dashboardLastLiveRequestAt<55000)return;
+  dashboardLastLiveRequestAt=now;
   dashboardLiveSyncInFlight=true;
   const account=metricsAccountId;
   try{
@@ -5316,7 +5318,7 @@ async function syncDashboardLiveMetrics(force=false){
     const stored=await edgeFetch(IG_METRICS_URL+"?timezone=America/Sao_Paulo&days=120"+metricsAccountQuery(),{method:"GET"});
     if(account!==metricsAccountId)return;
     liveInstagramMetrics=stored.media||[];metricsLastCollectedAt=stored.last_collected_at||null;
-    dashboardLiveUpdatedAt=Date.now();
+    dashboardLiveUpdatedAt=Date.parse(stored.last_collected_at||"")||0;
   }catch(e){
     console.warn("Live dashboard metrics unavailable:",e);
     // Mesmo se a Meta falhar, tenta ao menos buscar o último snapshot salvo.
