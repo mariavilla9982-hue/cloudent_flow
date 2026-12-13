@@ -6,7 +6,7 @@ let rows=[row('A-late','A'),row('B-first','B','07:30')],reads=0,renders=0,update
 const session={user:{id:'owner'}};
 const ctx=vm.createContext({console,Date,Intl,AbortController,setTimeout,clearTimeout,
   cloudSession:session,currentPage:'calendar',state:{slots:{}},
-  platformAccounts:['A','B'].map(id=>({id,platform:'instagram',config:{calendar_policy:{enabled:true,locked:true,times,timezone:'America/Recife'}}})),
+  platformAccounts:['A','B'].map((id,index)=>({id,platform:'instagram',account_label:index===0?'jujuhmartinss':'japinhahbr',config:{username:index===0?'jujuhmartinss':'japinhahbr',calendar_policy:{enabled:true,locked:true,times,timezone:'America/Recife'}}})),
   localStorage:{getItem:()=> 'A',setItem(){}},queueResourcePath:()=>'?resource=queue',
   cloudFetch:async()=>{reads++;return rows},loadPlatformAccounts:async()=>true,loadTrialReels:async()=>{},
   $:selector=>selector==='#modalHost'?{children:modal?[{}]:[]}:null,document:{querySelector:()=>null},
