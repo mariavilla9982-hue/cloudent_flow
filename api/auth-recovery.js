@@ -3,8 +3,9 @@ import { appOrigin } from "../lib/app-origins.js";
 import { hasNeonSessionCookie, neonLogin, neonSession, neonLogout, neonRequestPasswordReset, neonResetPassword, neonHealth, isNeonAdminEmail, neonSendEmailVerificationOtp, neonVerifyEmailOtp, neonSendPasswordResetOtp, neonResetPasswordOtp } from "../lib/neon-auth.js";
 import { createCipheriv, createDecipheriv, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
+import { runningHubRequest } from "../lib/neon-runninghub-client.js";
 import neonCore, { runNeonInstagramWorker, runningHubCheck } from "../lib/neon-core.js";
-import { neonPhotoCharacters } from "../lib/neon-face-swap-photo.js";
+import { FACE_SWAP_WORKFLOW_ID, neonPhotoCharacters } from "../lib/neon-face-swap-photo.js";
 
 function send(res,status,body){
   res.statusCode=status;
@@ -26,6 +27,7 @@ const CREDENTIALS = Object.freeze({
   r2_bucket: { provider: "backblaze_r2", account: "Backblaze R2" },
   r2_endpoint: { provider: "backblaze_r2", account: "Backblaze R2" },
   runninghub_api_key: { provider: "runninghub", account: "RunningHub" },
+  runninghub_face_swap_api_key: { provider: "runninghub", account: "Face Swap" },
   gemini_api_key: { provider: "gemini", account: "GENJUTSU" }
 });
 function credentialDb() {
@@ -313,6 +315,29 @@ async function handleCredentials(req,res) {
     if(secret.length<8||secret.length>8192)return send(res,400,{ok:false,error:"invalid_secret_length"});
     if(credentialKey==="runninghub_api_key"&&!(await runningHubCheck(secret))){
       return send(res,400,{ok:false,error:"runninghub_api_key_rejected"});
+    }
+    if(credentialKey==="runninghub_face_swap_api_key"){
+      const rows=await sql`select credential_key,ciphertext,nonce,auth_tag from cloudent_private.api_credentials
+        where credential_key in ('runninghub_api_key','runninghub_face_swap_api_key')`;
+      const main=rows.find(row=>row.credential_key==="runninghub_api_key");
+      if(main&&openCredential(main,key)===secret)return send(res,409,{ok:false,error:"Use uma chave de uma conta ou capacidade separada do GENJUTSU."});
+      const existing=rows.find(row=>row.credential_key===credentialKey);
+      if(existing&&openCredential(existing,key)!==secret){
+        const coreUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
+        if(!coreUrl)return send(res,503,{ok:false,error:"neon_core_database_not_configured"});
+        const app=neon(coreUrl);
+        const [active]=await app`select exists(
+          select 1 from public.face_swap_jobs where hidden_at is null and meta->>'neon_photo'='true'
+          and status in ('uploading','queued','running') and
+          (meta->>'runninghub_credential'='face_swap' or (status='uploading' and runninghub_task_id is null))
+        ) as pending`;
+        if(active.pending)return send(res,409,{ok:false,error:"Aguarde o Face Swap em andamento antes de trocar esta chave."});
+      }
+      const [account,graph]=await Promise.all([
+        runningHubCheck(secret),
+        runningHubRequest(secret,"/api/openapi/getJsonApiFormat",{workflowId:FACE_SWAP_WORKFLOW_ID,apiKey:secret})
+      ]);
+      if(!account||Number(graph?.code)!==0)return send(res,400,{ok:false,error:"A chave precisa ter acesso ao workflow do Face Swap no RunningHub."});
     }
     const sealed=sealCredential(secret,key);
     await sql`insert into cloudent_private.api_credentials (credential_key,provider,account_label,ciphertext,nonce,auth_tag,updated_at)

@@ -167,7 +167,7 @@ const batchFetch=async (url,options)=>{
 };
 const verified=[];
 const batchDeps={db:batchDb,storage:async()=>({}),sign:(_c,_m,path)=>"https://fixture.test/"+path,
-  verify:async(_c,path)=>verified.push(path), key:async()=>"fixture",gemini:async()=>"fixture",fetcher:batchFetch};
+  verify:async(_c,path)=>verified.push(path), key:async()=>"fixture",gemini:async()=>{throw Error("Face Swap queried Gemini");},fetcher:batchFetch};
 const batch=await photoTicket(batchDeps,userId,{job_id:id,source:"face_swap_natural",workflow_key:"genjutsu",
   character_id:"jujuh",duration_seconds:5,original:batchVideo,reference:file});
 assert.equal(batch.status,200);
@@ -180,3 +180,30 @@ assert.equal(batchJob.status,"queued");
 await advancePhoto(batchDeps,userId);
 assert.ok(queuedChild);
 console.log("Batch upload verified separate video, frame and fixed model, and passed Face Swap output to Genjutsu");
+
+const separate = createFixture();
+await upload(separate);
+const calls = [];
+const sharedOnly = {
+  ...separate.deps,
+  fetcher:async (url,options) => {
+    if (String(url).endsWith("/queue/status")) {
+      const isolated = options.headers.Authorization === "Bearer independent-face-key";
+      calls.push(isolated ? "independent" : "shared");
+      return Response.json({code:0,data:{concurrentLimit:1,totalCurrentTasks:isolated?0:1}});
+    }
+    calls.push(String(url).split("/").at(-1));
+    return separate.deps.fetcher(url,options);
+  }
+};
+assert.equal((await advancePhoto(sharedOnly,userId)).state,"provider_capacity");
+assert.equal(separate.job().status,"waiting");
+assert.deepEqual(calls,["shared"],"provider saturation must not upload input or create a task");
+const exclusive = {...sharedOnly,faceSwapKey:async()=>"independent-face-key"};
+await advancePhoto(exclusive,userId);
+assert.equal(separate.job().meta.runninghub_credential,"face_swap");
+assert.equal(separate.job().meta.provider_queue_waiting,false);
+await advancePhoto({...exclusive,key:async()=>{throw Error("task changed API keys");}},userId);
+assert.equal(separate.job().status,"ready");
+assert.equal(separate.calls(),1);
+console.log("Shared pool saturation is isolated, dedicated credential dispatches and remains pinned");

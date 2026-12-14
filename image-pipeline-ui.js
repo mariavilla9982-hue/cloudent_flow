@@ -276,6 +276,7 @@
     if(m.video_workflow?.key==='genjutsu_v3'&&m.pipeline_status==='CONTROL_MOTION_RUNNING')return m.upscale_skipped?'Face Swap ✓ · GENJUTSU V3 processando…':'Face Swap ✓ · GENJUTSU V3 processando…';
     if(m.video_workflow?.key==='genjutsu_v3'&&m.pipeline_status==='CONTROL_MOTION_WAITING')return m.upscale_skipped?'Face Swap ✓ · GENJUTSU V3 aguardando…':'Face Swap ✓ · GENJUTSU V3 aguardando…';
     if(m.video_workflow?.key==='genjutsu_v3'&&m.pipeline_status==='UPSCALE_SKIPPED')return 'Face Swap ✓ · Encaminhando ao GENJUTSU V3…';
+    if(m.provider_queue_waiting&&!j.runninghub_task_id&&j.status==='waiting')return 'Aguardando vaga no RunningHub';
     if(j.production?.status==='ready')return 'Vídeo pronto';
     if(pipelineStatus(j)==='ready')return m.source==='face_swap_natural'?'Vídeo pronto':'Imagem pronta';
     if(j.status==='failed'||j.production?.status==='failed')return 'Falha em '+({face_swap:'Face Swap',upscale:'Upscale',control_motion:'Control Motion'}[m.error_stage||m.stage]||'processamento');
