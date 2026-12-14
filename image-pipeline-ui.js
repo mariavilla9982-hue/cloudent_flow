@@ -279,6 +279,10 @@
     if(m.provider_queue_waiting&&!j.runninghub_task_id&&j.status==='waiting')return 'Aguardando vaga no RunningHub';
     if(j.production?.status==='ready')return 'Vídeo pronto';
     if(pipelineStatus(j)==='ready')return m.source==='face_swap_natural'?'Vídeo pronto':'Imagem pronta';
+    if(m.neon_photo&&m.video_workflow?.key==='genjutsu'&&m.stage==='control_motion'){
+      const next={running:'gerando vídeo',queued:'na fila do RunningHub',uploading:'enviando ao RunningHub',failed:'com falha',cancelled:'cancelado'}[j.production?.status]||'aguardando na fila';
+      return 'Face Swap concluído · GENJUTSU '+next;
+    }
     if(j.status==='failed'||j.production?.status==='failed')return 'Falha em '+({face_swap:'Face Swap',upscale:'Upscale',control_motion:'Control Motion'}[m.error_stage||m.stage]||'processamento');
     return {UPLOADING:'Aguardando upload',UPLOADED:'Arquivos enviados',FACE_SWAP_RUNNING:'Face Swap processando…',FACE_SWAP_COMPLETED:'Face Swap concluído',UPSCALE_RUNNING:'Face Swap ✓ · Upscale processando…',CONTROL_MOTION_RUNNING:'Face Swap ✓ · Vídeo em processamento…',COMPLETED:'Concluído'}[m.pipeline_status]||'Aguardando';
   }
