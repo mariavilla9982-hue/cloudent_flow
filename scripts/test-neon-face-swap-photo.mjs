@@ -184,6 +184,7 @@ console.log("Batch upload verified separate video, frame and fixed model, and pa
 const separate = createFixture();
 await upload(separate);
 const calls = [];
+let rejectsShared = true;
 const sharedOnly = {
   ...separate.deps,
   fetcher:async (url,options) => {
@@ -193,12 +194,22 @@ const sharedOnly = {
       return Response.json({code:0,data:{concurrentLimit:1,totalCurrentTasks:isolated?0:1}});
     }
     calls.push(String(url).split("/").at(-1));
+    if(rejectsShared && String(url).endsWith("/create") && options.headers.Authorization==="Bearer fixture-running-key")
+      return Response.json({code:421,msg:"TASK_QUEUE_MAXED"});
     return separate.deps.fetcher(url,options);
   }
 };
 assert.equal((await advancePhoto(sharedOnly,userId)).state,"provider_capacity");
 assert.equal(separate.job().status,"waiting");
-assert.deepEqual(calls,["shared"],"provider saturation must not upload input or create a task");
+assert.ok(calls.indexOf("create")<calls.indexOf("shared"),"only a provider rejection can defer the Face Swap");
+const sameKey = createFixture();
+await upload(sameKey);
+await advancePhoto({...sameKey.deps,fetcher:async(url,options)=>{
+  if(String(url).endsWith("/queue/status")) return Response.json({code:0,data:{concurrentLimit:1,totalCurrentTasks:1}});
+  return sameKey.deps.fetcher(url,options);
+}},userId);
+assert.equal(sameKey.job().status,"queued");
+assert.equal(sameKey.job().meta.runninghub_credential,"shared");
 const exclusive = {...sharedOnly,faceSwapKey:async()=>"independent-face-key"};
 await advancePhoto(exclusive,userId);
 assert.equal(separate.job().meta.runninghub_credential,"face_swap");
