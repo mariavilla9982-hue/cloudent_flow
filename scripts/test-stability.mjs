@@ -18,6 +18,7 @@ const tests=[
   "scripts/test-production-worker-boot.mjs",
   "scripts/test-neon-face-swap-photo.mjs",
   "scripts/test-neon-genjutsu-recovery.mjs",
+  "scripts/test-neon-production-schedule-atomic.mjs",
   "scripts/test-account-summary.mjs",
   "scripts/test-admin-panel.cjs",
   "scripts/test-auth-recovery.cjs",
