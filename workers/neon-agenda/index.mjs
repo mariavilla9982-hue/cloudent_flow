@@ -1,6 +1,6 @@
-import { refreshNeonInstagramDashboard, runNeonGenjutsu, tickNeonInstagramAgenda, tickNeonRunningHubPoints, tickNeonFaceSwapPhotos } from "../../lib/neon-instagram-worker.js";
+import { refreshNeonInstagramDashboard, runNeonGenjutsu, tickNeonInstagramAgenda, tickNeonInstagramTrials, tickNeonRunningHubPoints, tickNeonFaceSwapPhotos } from "../../lib/neon-instagram-worker.js";
 
-const TRIGGERS = { "/tick":"cloudentflow-agenda", "/metrics":"cloudentflow-metrics", "/genjutsu":"cloudentflow-genjutsu", "/photo":"cloudentflow-face-photo" };
+const TRIGGERS = { "/tick":"cloudentflow-agenda", "/trials":"cloudentflow-trials", "/metrics":"cloudentflow-metrics", "/genjutsu":"cloudentflow-genjutsu", "/photo":"cloudentflow-face-photo" };
 
 export default {
   async fetch(request) {
@@ -34,6 +34,16 @@ export default {
       const ok = accounts.some(account => account.synced || account.followers != null || account.throttled);
       console.log("cloudentflow-metrics", JSON.stringify({ ok, accounts, points }));
       return Response.json({ ok, accounts }, { status:ok ? 200 : 502, headers:{ "Cache-Control":"no-store" } });
+    }
+    if (path === "/trials") {
+      try {
+        const state = await tickNeonInstagramTrials();
+        console.log("cloudentflow-trials", JSON.stringify(state));
+        return Response.json(state, { headers:{ "Cache-Control":"no-store" } });
+      } catch (error) {
+        console.error("cloudentflow-trials", error?.code || error?.name || "unknown");
+        return Response.json({ ok:false, error:"trial_worker_unavailable" }, { status:503 });
+      }
     }
     const mode = process.env.CF_NEON_AGENDA_DIAGNOSE === "true" ? "diagnose" : "run";
     const result = await tickNeonInstagramAgenda(mode);
