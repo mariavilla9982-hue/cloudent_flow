@@ -59,13 +59,7 @@
     if(display?.key==='recovering')return 'Prompt · aguardando nova tentativa automática';
     if(display?.label)return display.label;
     const child=job.production,m=job.meta||{},state=child?.genjutsu;
-    if(child?.result_video_id){
-      if(state?.captureCancel==='unverified')return 'Vídeo pronto · RunningHub não confirmou a parada';
-      if(state?.captureCancel==='refused')return 'Vídeo salvo · RunningHub recusou a parada';
-      if(['pending','requested'].includes(state?.captureCancel))return 'Vídeo salvo · aguardando encerramento da task';
-      return child.status==='ready'?'Vídeo pronto':'Vídeo salvo · encerrando task';
-    }
-    if(child?.genjutsu?.stopRequested)return 'Genjutsu · aguardando parada';
+    if(child?.result_video_id)return child.status==='ready'?'Vídeo pronto':'Vídeo salvo · processamento em andamento';
     if(child?.status==='failed'||job.status==='failed')return 'Precisa de atenção';
     if(m.stage==='control_motion'){
       if(state?.phase==='provider_waiting')return 'Prompt · aguardando nova tentativa automática';
@@ -137,14 +131,12 @@
       const child=job.production,hasResult=!!child?.result_video_id,failed=child?.status==='failed'||job.status==='failed';
       const retry=canRetry(job),retrying=pendingRetries.has(job.id);
       const cancelled=job.status==='cancelled'||child?.status==='cancelled';
-      const stopping=!!child?.genjutsu?.stopRequested;
       const finished=(child?.status||job.status)==='ready'||cancelled;
       const old503=(child?.last_error||job.last_error)==='Gemini recusou a operação (HTTP 503).';
       const uncertain=job.meta?.dispatch_uncertain===true||child?.genjutsu?.dispatchUncertain===true;
       const error=uncertain?'A RunningHub não devolveu o ID da tarefa. Confira o histórico de tarefas antes de reenviar.':old503?'Gemini temporariamente indisponível (503). Seus arquivos foram preservados.':child?.last_error||job.last_error;
-      const state=cancelled?'cancelled':failed?'failed':finished?'ready':stopping?'stopping':child?.status==='running'?'running':child?.status==='queued'?'queued':'waiting';
+      const state=cancelled?'cancelled':failed?'failed':finished?'ready':child?.status==='running'?'running':child?.status==='queued'?'queued':'waiting';
       const label=retrying?'Retomando…':cancelled?'Cancelado':uncertain?'Envio sem confirmação':phase(job);
-      const canStop=!finished&&!failed&&!stopping&&job.meta?.stage==='control_motion';
       const live=!finished&&!failed,d=child?.genjutsu?.display;
       const activity=live&&(d?d.activity:['generating','processing','preparing'].includes(child?.genjutsu?.phase)||['uploading','running'].includes(child?.status));
       const value=d?.progress,validProgress=live&&value&&Number.isFinite(value.value)&&Number.isFinite(value.max)&&value.max>0;
@@ -164,8 +156,7 @@
         (failed&&media?.reuseOriginal?'<button type="button" class="btn" hidden data-verified-original data-use-video="'+id+'">Usar vídeo</button>':'')+
         (failed&&media?.reuseFrame?'<button type="button" class="btn" hidden data-verified-frame data-use-frame="'+id+'">Usar frame</button>':'')+
         '<button type="button" class="btn" data-prompt="'+id+'">Visualizar prompt</button>'+
-        (child?.status==='ready'?'<button type="button" class="btn" data-trial="'+id+'">Reels Teste</button><button type="button" class="btn" data-bulk="'+id+'">Mandar para lote</button>':'')+
-        (canStop?'<button type="button" class="btn danger" data-stop="'+id+'">Parar</button>':'');
+        (child?.status==='ready'?'<button type="button" class="btn" data-trial="'+id+'">Reels Teste</button><button type="button" class="btn" data-bulk="'+id+'">Mandar para lote</button>':'');
       const hidden=queueFilter==='ready'?!hasResult:queueFilter==='running'?(finished||failed):false;
       const generated=child?.completed_at||job.completed_at;
       return '<article class="gv3-job genjutsu-card '+(finished?'is-complete':'')+'" '+(hidden?'hidden':'')+' data-studio-state="'+(activity?'active':state==='cancelled'?'failed':state)+'" data-gen-state="'+e(d?.key||state)+'" data-gen-job="'+id+'">'+
@@ -424,7 +415,7 @@
         });
       }
       message(confirmed.size?(all?confirmed.size+' de '+ids.length+' vídeos voltaram à fila.':'Vídeo voltou à fila.'):'');
-      if(failures.length)message(failures.map(f=>f.error).filter(Boolean).filter((value,index,items)=>items.indexOf(value)===index).join(' ')||'Não foi possível retomar os vídeos.',true);
+      if(failures.length)message(failures.map(f=>f.user_message||f.error).filter(Boolean).filter((value,index,items)=>items.indexOf(value)===index).join(' ')||'Não foi possível retomar os vídeos.',true);
       void refresh(true);
     }catch(error){if(rev===revision){message('');message(error.message,true);}}
     finally{if(rev===revision){retryingAll=false;ids.forEach(id=>pendingRetries.delete(id));drawJobs();}}
@@ -480,12 +471,7 @@
       }
       if(button.dataset.preview){await showStudioResult(id);return;}
       if(button.dataset.original||button.dataset.frame||button.dataset.prompt){await showMedia(id,button.dataset.prompt?'prompt':button.dataset.original?'original':'frame');return;}
-      if(button.dataset.stop){
-        if(!confirm('Parar esta produção do GENJUTSU? A geração em andamento pode ser perdida. Seus arquivos não serão excluídos.'))return;
-        const result=await request('image-pipeline-stop',{id},'PATCH');
-        message(result.result_ready?'Vídeo salvo antes da parada.':result.stopped?'Produção parada.':result.already_finished?'A tarefa já terminou.':'Parada solicitada ao RunningHub. Aguarde a confirmação.');
-      }
-      else if(button.dataset.priority){
+      if(button.dataset.priority){
         const job=jobs.find(j=>j.id===id),prioritized=!!(job?.queue_priority_at||job?.production?.queue_priority_at);
         await request('image-pipeline-priority',{id,prioritized:!prioritized},'PATCH');
         message(prioritized?'Prioridade removida.':'Prioridade salva. A geração atual continuará normalmente.');

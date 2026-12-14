@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { advanceGenjutsuQueue, reconcileGenjutsuCaptureCancel } from "../lib/neon-genjutsu.js";
+import { advanceGenjutsuQueue, retryGenjutsu } from "../lib/neon-genjutsu.js";
 import { retryNeonOperation } from "../lib/neon-db-recovery.js";
 
 const taskId = "1234567890123456789";
@@ -7,8 +7,6 @@ const job = { id:"job", user_id:"owner", runninghub_task_id:taskId, meta:{} };
 const media = new Uint8Array([0,0,0,16,102,116,121,112,0,0,0,0]);
 let saved = false;
 let claimCount = 0;
-let cancelCalls = 0;
-let cancelResponse = { code:817 };
 let dbHealthy = true;
 const calls = [];
 const deps = {
@@ -39,8 +37,6 @@ const deps = {
         calls.push("persisted");
         return [{ id:job.id }];
       }
-      if (sql.includes("for update skip locked")) return saved ? [job] : [];
-      if (sql.includes("neon_capture_cancel_state")) calls.push(args[2]);
       return [];
     }
   },
@@ -52,34 +48,14 @@ const deps = {
     ] });
     if (url.endsWith("/result")) return new Response(media,{ headers:{ "Content-Type":"video/mp4" } });
     if (url.startsWith("https://storage.test/")) return new Response(null,{ status:200 });
-    if (url.endsWith("/cancel")) {
-      assert.equal(saved,true);
-      assert.equal(JSON.parse(options.body).taskId,taskId);
-      cancelCalls++;
-      return Response.json(cancelResponse);
-    }
     throw new Error("Unexpected request: " + url);
   }
 };
 
 const outcome = await advanceGenjutsuQueue(deps);
 assert.equal(outcome.state,"ready");
-assert.equal(outcome.cancellation,"refused");
-assert.deepEqual(calls,["verified","persisted","next","refused"]);
-assert.equal(cancelCalls,1);
-
-cancelResponse = { code:0 };
-assert.equal(await reconcileGenjutsuCaptureCancel(deps),"requested");
-job.meta.neon_capture_cancel_state = "requested";
-assert.equal(await reconcileGenjutsuCaptureCancel(deps),"pending");
-assert.equal(cancelCalls,2);
-assert.equal(await reconcileGenjutsuCaptureCancel({
-  ...deps,fetcher:async url => {
-    assert(url.endsWith("/status"));
-    return Response.json({ code:0,data:"CANCEL" });
-  }
-}),"CANCELED");
-assert.equal(cancelCalls,2);
+assert.equal(outcome.cancellation,undefined);
+assert.deepEqual(calls,["verified","persisted","next"]);
 
 saved = false;
 dbHealthy = false;
@@ -87,7 +63,6 @@ claimCount = 0;
 await assert.rejects(() => advanceGenjutsuQueue(deps),{ code:"08006" });
 assert.equal(saved,false);
 assert.equal(claimCount,1);
-assert.equal(cancelCalls,2);
 
 let attempts = 0;
 assert.equal(await retryNeonOperation(async () => {
@@ -168,16 +143,6 @@ assert.equal(genjutsuFailureDetail({code:805,data:{failedReason:{
   node_id:"482",exception_type:"OutOfMemoryError",exception_message:"CUDA out of memory secret=example"
 }}}),"Memória da GPU insuficiente no RunningHub. Nó 482.");
 assert.equal(genjutsuFailureDetail({code:805,data:{failedReason:{exception_message:"private data https://example.com/token"}}}),null);
-assert.equal(await reconcileGenjutsuCaptureCancel({
-  ...deps,fetcher:async (url,options) => {
-    assert.equal(JSON.parse(options.body).taskId,taskId);
-    if (url.endsWith("/status")) return Response.json({code:0,data:"RUNNING"});
-    assert(url.endsWith("/openapi/v2/query"));
-    return Response.json({status:"CANCELED",taskId});
-  }
-}),"CANCELED");
-assert.equal(cancelCalls,2);
-
 class FailedPreviewSocket extends EventTarget {
   constructor() {
     super();
@@ -198,13 +163,26 @@ assert.equal(await watchGenjutsuOutput(channel,taskId,{
 }),null);
 assert.deepEqual(failures,["Memória da GPU insuficiente no RunningHub. Nó 482."]);
 
-const missingAfterStop = async (url,options) => {
-  assert.equal(JSON.parse(options.body).taskId,taskId);
-  if (url.endsWith("/status")) return Response.json({code:807});
-  assert(url.endsWith("/openapi/v2/query"));
-  return Response.json({});
-};
-assert.equal(await reconcileGenjutsuCaptureCancel({...deps,fetcher:missingAfterStop}),"pending");
-job.meta.neon_cancel_observation = { legacyCode:807,v2Status:null };
-assert.equal(await reconcileGenjutsuCaptureCancel({...deps,fetcher:missingAfterStop}),"unverified");
-assert.equal(cancelCalls,2);
+
+const parentId = "51111111-1111-4111-8111-111111111111";
+const childId = "52222222-2222-4222-8222-222222222222";
+const ownerId = "53333333-3333-4333-8333-333333333333";
+let parentExists = true,childFailed = true;
+const retryDb = { async query(sql,args) {
+  if (sql.includes("join public.production_jobs")) {
+    assert.match(sql,/f\.meta @> '\{"neon_photo":true,"source":"face_swap_natural"\}'/);
+    assert.match(sql,/p\.user_id=f\.user_id/);
+    assert.deepEqual(args,[parentId,ownerId]);
+    return parentExists ? [{id:childId}] : [];
+  }
+  assert.match(sql,/status='failed' and locked_by is null/);
+  assert.match(sql,/result_video_id is null and result_storage_path is null/);
+  assert.deepEqual(args,[childId,ownerId,parentId]);
+  if (!childFailed) return [];
+  childFailed = false;
+  return [{id:childId}];
+} };
+assert.equal((await retryGenjutsu({db:retryDb},ownerId,parentId)).status,200);
+assert.equal((await retryGenjutsu({db:retryDb},ownerId,parentId)).status,409);
+parentExists=false;
+assert.equal((await retryGenjutsu({db:retryDb},ownerId,parentId)).status,404);
