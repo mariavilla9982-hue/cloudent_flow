@@ -43,8 +43,10 @@
       character.value=draft.character||'';
     }
     const route=section.querySelector('[data-draft-route]');
-    if(route)route.textContent=draft.frame?'Vídeo e foto vão direto ao GENJUTSU 0.':'Sem foto, o Face Swap prepara o frame e envia ao GENJUTSU 0.';
-    const button=section.querySelector('[data-send-manual]');if(button){button.disabled=busy||!draft.file||!(draft.frame||draft.character)||!canSend(draft);button.textContent=busy?'Enviando…':draft.frame?'Enviar ao GENJUTSU 0':'Enviar pelo Face Swap';button.setAttribute('aria-busy',String(busy));}
+    if(route)route.textContent=draft.frame
+      ? (draft.manualPrompt?.trim()?'O GENJUTSU 0 vai usar o prompt que você escreveu.':'O Gemini analisa o vídeo e a foto para criar o prompt. O GENJUTSU 0 gera o vídeo em seguida.')
+      : 'Envie a foto pronta da modelo ou escolha uma modelo salva para o Face Swap preparar o frame.';
+    const button=section.querySelector('[data-send-manual]');if(button){button.disabled=busy||!draft.file||!(draft.frame||draft.character)||!canSend(draft);button.textContent=busy?'Enviando…':draft.frame?(draft.manualPrompt?.trim()?'Gerar com prompt manual':'Analisar e gerar'):'Enviar pelo Face Swap';button.setAttribute('aria-busy',String(busy));}
     const error=section.querySelector('[data-draft-error]');if(error)error.textContent=draft.error||'';
     const models=section.querySelector('[data-gen-fixed-models]');
     if(models)models.innerHTML=fixedModels.map(model=>'<button type="button" class="genjutsu-model-card '+(draft.fixedModel?.key===model.key?'selected':'')+'" data-fixed-model="'+e(model.key)+'" aria-pressed="'+(draft.fixedModel?.key===model.key)+'" '+(busy||draft.locked||!model.photo_id?'disabled':'')+'>'+(model.photo_url?'<img loading="lazy" alt="Folha de '+e(model.name)+'" src="'+e(model.photo_url)+'">':'<span>▧</span>')+'<span><b>'+e(model.name)+'</b><small>'+(model.photo_id?'Usar foto fixa':'Foto não cadastrada')+'</small></span></button>').join('');
