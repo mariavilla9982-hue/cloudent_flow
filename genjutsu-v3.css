@@ -791,3 +791,18 @@
     height: 124px !important;
   }
 }
+
+[data-genjutsu-root] .genjutsu-draft-character:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+[data-genjutsu-root] .genjutsu-draft-character select {
+  width: 100%;
+  min-height: 44px;
+}
+
+[data-genjutsu-root] [data-draft-route] {
+  margin: 10px 0;
+}
