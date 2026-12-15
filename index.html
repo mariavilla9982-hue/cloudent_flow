@@ -537,7 +537,7 @@ button:disabled,.btn:disabled{
 .live-worker-pill{display:flex;align-items:center;gap:7px;border:1px solid #20342a;background:#0e1512;color:#9fd1b0;border-radius:999px;padding:7px 10px;font-size:9px;font-weight:900;cursor:pointer;transition:.2s}.live-worker-pill:hover{transform:translateY(-1px);border-color:#315240}.live-worker-pill.working{color:#c8ffd9;border-color:#315f43;background:#101b15}.live-worker-pill.offline{color:#d2b96f;background:#18150d;border-color:#3b311a}.live-pulse{width:7px;height:7px;border-radius:50%;background:#4dd48b;animation:livePulse 1.8s ease-in-out infinite}.live-worker-pill.offline .live-pulse{background:#d4b655;animation:none}
 .top-icon-btn{position:relative;width:34px;height:34px;border:1px solid #2a2a2a;border-radius:9px;background:#131313;color:#9ba3b2;display:grid;place-items:center;cursor:pointer}.top-icon-btn:hover{color:#fff;background:#1a1a1a;border-color:#3a3a3a}.command-trigger{grid-template-columns:auto auto;gap:2px;width:42px}.command-trigger small{font-size:7px;color:#5f6776}.notification-trigger i{position:absolute;right:-4px;top:-5px;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:#6c6c6c;color:#fff;font-size:7px;font-style:normal;display:grid;place-items:center;border:2px solid #090909}.notification-trigger i.hidden{display:none}
 .live-activity-card{margin-top:12px;padding:16px}.activity-timeline{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.activity-event{display:grid;grid-template-columns:9px 1fr;gap:8px;align-items:start;padding:9px;border:1px solid #202020;background:#0c0c0c;border-radius:9px}.activity-event-dot{width:7px;height:7px;border-radius:50%;background:#687181;margin-top:3px}.activity-event.publish .activity-event-dot{background:#4dd48b}.activity-event.metric .activity-event-dot{background:#a0a0a0}.activity-event.smart .activity-event-dot{background:#9d9d9d}.activity-event.warn .activity-event-dot{background:#e5b955}.activity-event.error .activity-event-dot{background:#ff6b72}.activity-event b,.activity-event small{display:block}.activity-event b{font-size:9px;line-height:1.25}.activity-event small{font-size:8px;color:#687180;margin-top:3px}
-#activityPanelHost{position:relative;z-index:200}#activityPanelHost.open{position:fixed;inset:0}.activity-drawer-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(3px)}.activity-drawer{position:absolute;right:0;top:0;bottom:0;width:min(410px,92vw);background:#0d0d0d;border-left:1px solid #2a2a2a;padding:18px;box-shadow:-20px 0 60px rgba(0,0,0,.38);animation:drawerIn .22s ease-out}@keyframes drawerIn{from{transform:translateX(24px);opacity:.4}to{transform:translateX(0);opacity:1}}.activity-drawer-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid #212121}.activity-drawer-head span{font-size:8px;color:#606878;letter-spacing:.12em;font-weight:900}.activity-drawer-head h3{margin:3px 0 0;font-size:15px}.activity-drawer-head button{border:0;background:#191919;color:#fff;width:30px;height:30px;border-radius:8px;font-size:18px}.activity-worker-summary{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}.activity-worker-summary>div{display:grid;grid-template-columns:9px 1fr;column-gap:7px;padding:9px;border:1px solid #222222;border-radius:8px;background:#111111}.activity-worker-summary b,.activity-worker-summary small{grid-column:2;display:block}.activity-worker-summary b{font-size:9px}.activity-worker-summary small{font-size:8px;color:#687180}.activity-drawer-list{display:grid;gap:6px;max-height:calc(100vh - 190px);overflow:auto;padding-right:3px}.drawer-refresh{width:100%;margin-top:10px}
+#activityPanelHost{position:relative;z-index:200}.activity-drawer{position:fixed;inset:0 0 0 auto;width:min(430px,94vw);height:100%;max-width:none;max-height:none;margin:0;padding:20px;background:#0d0d0d;color:#f2f2f2;border:0;border-left:1px solid #303030;overflow:auto}.activity-drawer::backdrop{background:rgba(0,0,0,.42)}.activity-drawer-status{margin:8px 0;color:#c1c4c9;font-size:12px}.activity-drawer-status:empty{display:none}.activity-drawer-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid #212121}.activity-drawer-head span{font-size:8px;color:#606878;letter-spacing:.12em;font-weight:900}.activity-drawer-head h3{margin:3px 0 0;font-size:15px}.activity-drawer-head button{border:0;background:#191919;color:#fff;width:30px;height:30px;border-radius:8px;font-size:18px}.activity-worker-summary{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}.activity-worker-summary>div{display:grid;grid-template-columns:9px 1fr;column-gap:7px;padding:9px;border:1px solid #222222;border-radius:8px;background:#111111}.activity-worker-summary b,.activity-worker-summary small{grid-column:2;display:block}.activity-worker-summary b{font-size:12px}.activity-worker-summary small{font-size:11px;color:#c1c4c9;line-height:1.45}.activity-drawer-list{display:grid;gap:6px;max-height:calc(100vh - 190px);overflow:auto;padding-right:3px}.drawer-refresh{width:100%;margin-top:10px}
 #commandPaletteHost{position:relative;z-index:300}.command-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.58);backdrop-filter:blur(5px)}.command-palette{position:fixed;top:14vh;left:50%;transform:translateX(-50%);width:min(580px,92vw);background:#101010;border:1px solid #313131;border-radius:14px;box-shadow:0 30px 90px rgba(0,0,0,.52);overflow:hidden;animation:commandIn .18s ease-out}@keyframes commandIn{from{opacity:0;transform:translate(-50%,-8px) scale(.985)}to{opacity:1;transform:translate(-50%,0) scale(1)}}.command-search-row{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:13px;border-bottom:1px solid #242424}.command-search-row input{border:0!important;box-shadow:none!important;background:transparent!important;font-size:13px;padding:5px}.command-search-row kbd{font-size:7px;border:1px solid #323232;border-radius:5px;padding:4px 5px;color:#6f7786;background:#151515}.command-results{padding:6px;max-height:390px;overflow:auto}.command-results button{width:100%;display:grid;grid-template-columns:28px 1fr auto;gap:9px;align-items:center;text-align:left;border:0;background:transparent;color:#dce0e7;padding:9px;border-radius:8px}.command-results button:hover{background:#1b1b1b}.command-results button>span{width:28px;height:28px;border-radius:7px;background:#191919;color:#888888;display:grid;place-items:center}.command-results b,.command-results small{display:block}.command-results b{font-size:10px}.command-results small{font-size:8px;color:#67707f;margin-top:2px}.command-results em{font-style:normal;color:#5d5d5d}.command-empty{padding:22px;color:#687180;text-align:center;font-size:10px}
 .booting .page:not(.hidden) .ui3-kpi,.booting .page:not(.hidden) .card{position:relative;overflow:hidden}.booting .page:not(.hidden) .ui3-kpi:after,.booting .page:not(.hidden) .card:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.025),transparent);background-size:220% 100%;animation:shimmer 1.3s linear infinite;pointer-events:none}
 @media(max-width:1000px){.activity-timeline{grid-template-columns:1fr 1fr}.live-worker-pill{display:none}}@media(max-width:650px){.activity-timeline{grid-template-columns:1fr}.command-trigger{display:none}.top-actions{gap:5px}}
@@ -4441,7 +4441,7 @@ body.trial-modal-open{overflow:hidden!important}
     </button>
     <div class="top-actions">
       <button class="live-worker-pill" id="liveWorkerPill" onclick="setSettingsTab('automation');showPage('settings')" title="Status da automação"><span class="live-pulse"></span><span id="liveWorkerText">Sincronizando…</span></button>
-      <button class="top-icon-btn notification-trigger" onclick="toggleActivityPanel()" title="Atividade"><span>◔</span><i id="notificationCount" class="hidden">0</i></button>
+      <button class="top-icon-btn notification-trigger" onclick="toggleActivityPanel()" title="Atividade" aria-label="Atividade"><span>◔</span><i id="notificationCount" class="hidden">0</i></button>
       <button class="btn primary" id="newVideoBtn">＋ Agendar vídeo</button>
     </div>
   </div>
@@ -4940,6 +4940,7 @@ async function edgeFetch(fullUrl,options={},retry=true){
   return data;
 }
 async function loadAutomationStatus(full=false){
+  if(NEON_BACKEND)return loadNeonActivityStatus();
   if(!cloudSession){automationWorkerStatus=null;automationData=null;return}
   try{
     automationData=await cloudFetch("?resource=automation"+(full?"":"&compact=1"));
@@ -5929,40 +5930,103 @@ function workerVisualState(worker,graceMinutes=8){
   if(worker.last_error)return {label:"erro",cls:"error",online:false};
   return {label:"heartbeat atrasado",cls:"warn",online:false};
 }
+let neonActivityStatus=null,neonActivityRequest=null;
+async function loadNeonActivityStatus(){
+  const uid=cloudSession?.user?.id;
+  if(!uid)return null;
+  if(neonActivityRequest?.uid===uid)return neonActivityRequest.promise;
+  const request={uid};
+  request.promise=(async()=>{
+    try{
+      const data=await cloudFetch("?resource=activity-status",{signal:AbortSignal.timeout(8000)});
+      if(!data?.publication||!data?.metrics||!Array.isArray(data.events))throw new Error("activity_unavailable");
+      if(cloudSession?.user?.id===uid)neonActivityStatus={uid,data,error:false};
+    }catch{
+      if(cloudSession?.user?.id===uid){
+        const data=neonActivityStatus?.uid===uid?neonActivityStatus.data:null;
+        neonActivityStatus={uid,data,error:true};
+      }
+    }finally{
+      if(neonActivityRequest===request)neonActivityRequest=null;
+    }
+    return neonActivityStatus?.uid===uid?neonActivityStatus:null;
+  })();
+  neonActivityRequest=request;
+  return request.promise;
+}
 function renderWorkerMiniSummary(){
+  const card=(name,label,cls)=>`<div><span class="health-led ${cls}"></span><b>${name}</b><small>${label}</small></div>`;
+  if(NEON_BACKEND){
+    const status=neonActivityStatus?.uid===cloudSession?.user?.id?neonActivityStatus:null;
+    const publication=status?.data?.publication,metrics=status?.data?.metrics;
+    if(!publication||!metrics){
+      const label=status?.error?"Status indisponível":"Consultando Neon…";
+      return card("Publicação",label,"pending")+card("Métricas",label,"pending");
+    }
+    const receipt=publication.last_published_at?" · Último Reel "+relativeTime(publication.last_published_at):"";
+    const age=Date.now()-Date.parse(metrics.oldest_checked_at||"");
+    const label=metrics.has_errors?"Coleta com falha":!metrics.connected_accounts?"Sem contas conectadas":
+      !metrics.checked_accounts?"Sem coleta registrada":metrics.checked_accounts<metrics.connected_accounts?"Coleta parcial":
+      age>45*60000?"Última coleta atrasada":"Coleta recente";
+    const collected=metrics.oldest_checked_at?" · "+relativeTime(metrics.oldest_checked_at):"";
+    return card("Publicação",(publication.enabled?"Fila habilitada":"Fila pausada")+receipt,publication.enabled?"on":"warn")
+      +card("Métricas",label+collected,label==="Coleta recente"?"on":"warn");
+  }
   const workers=automationData?.workers||[];
   const pub=workers.find(w=>w.worker_name==="instagram_publish"),aut=workers.find(w=>w.worker_name==="automation");
-  const ps=workerVisualState(pub,4),as=workerVisualState(aut,8);
-  return `<div><span class="health-led ${ps.online===true?"on":""} ${ps.cls}"></span><b>Publicação</b><small>${ps.label}</small></div><div><span class="health-led ${as.online===true?"on":""} ${as.cls}"></span><b>Métricas + Scheduler</b><small>${as.label}</small></div>`;
+  const state=(worker,grace)=>worker?workerVisualState(worker,grace):{label:"Status indisponível",cls:"pending"};
+  const ps=state(pub,4),as=state(aut,8);
+  return card("Publicação",ps.label,ps.cls)+card("Métricas + Scheduler",as.label,as.cls);
 }
-
-async function toggleActivityPanel(forceOpen=false){
-  const host=$("#activityPanelHost");if(!host)return;
-  const open=forceOpen||!host.classList.contains("open");
-  if(!open){host.className="";host.innerHTML="";return}
-
-  host.className="open";
-  host.innerHTML=`<div class="activity-drawer-backdrop" onclick="toggleActivityPanel()"></div>
-    <aside class="activity-drawer">
-      <div class="activity-drawer-head"><div><span>ATIVIDADE</span><h3>CloudentFlow ao vivo</h3></div><button onclick="toggleActivityPanel()">×</button></div>
-      <div class="activity-worker-summary"><div><span class="health-led pending"></span><b>Publicação</b><small>atualizando</small></div><div><span class="health-led pending"></span><b>Métricas + Scheduler</b><small>atualizando</small></div></div>
-      <div class="activity-drawer-list"><div class="ui3-empty">Carregando atividade do servidor…</div></div>
-    </aside>`;
-
-  if(cloudSession){
-    try{await Promise.all([loadAutomationStatus(),loadServerLogs()])}catch(e){}
+function renderActivityPanel(){
+  const dialog=$("#activityDrawer");
+  if(!dialog?.open)return;
+  const status=neonActivityStatus?.uid===cloudSession?.user?.id?neonActivityStatus:null;
+  const loading=dialog.getAttribute("aria-busy")==="true";
+  const items=NEON_BACKEND?[...(status?.data?.events||[]),...activityFeedItems(40).filter(event=>event.detail==="Interface")]
+    .sort((a,b)=>Date.parse(b.time)-Date.parse(a.time)).slice(0,40):activityFeedItems(40);
+  dialog.querySelector(".activity-worker-summary").innerHTML=renderWorkerMiniSummary();
+  dialog.querySelector(".activity-drawer-status").textContent=loading?"Consultando atividade…":
+    status?.error?(status.data?"Falha na atualização. Exibindo os últimos dados recebidos.":"Não foi possível consultar a atividade. Tente novamente."):"";
+  dialog.querySelector(".activity-drawer-list").innerHTML=items.map(a=>`<div class="activity-event ${a.type}"><span class="activity-event-dot"></span><div><b>${esc(a.title)}</b><small>${esc(a.detail)} · ${relativeTime(a.time)}</small></div></div>`).join("")||'<div class="ui3-empty">'+(loading?"Carregando eventos…":"Sem eventos recentes.")+'</div>';
+}
+async function refreshActivityPanel(){
+  const dialog=$("#activityDrawer");
+  if(!dialog?.open||dialog.getAttribute("aria-busy")==="true")return;
+  const uid=cloudSession?.user?.id;
+  const button=dialog.querySelector(".drawer-refresh");
+  dialog.setAttribute("aria-busy","true");button.disabled=true;renderActivityPanel();
+  try{
+    if(uid){
+      if(NEON_BACKEND)await loadNeonActivityStatus();
+      else await Promise.allSettled([loadAutomationStatus(),loadServerLogs()]);
+    }
+  }finally{
+    if(dialog.open&&uid===cloudSession?.user?.id){
+      dialog.setAttribute("aria-busy","false");button.disabled=false;renderActivityPanel();updateLiveChrome();
+    }
   }
-
-  if(!host.classList.contains("open"))return;
-  const items=activityFeedItems(40);
-  host.innerHTML=`<div class="activity-drawer-backdrop" onclick="toggleActivityPanel()"></div>
-    <aside class="activity-drawer">
-      <div class="activity-drawer-head"><div><span>ATIVIDADE</span><h3>CloudentFlow ao vivo</h3></div><button onclick="toggleActivityPanel()">×</button></div>
-      <div class="activity-worker-summary">${renderWorkerMiniSummary()}</div>
-      <div class="activity-drawer-list">${items.map(a=>`<div class="activity-event ${a.type}"><span class="activity-event-dot"></span><div><b>${esc(a.title)}</b><small>${esc(a.detail)} · ${relativeTime(a.time)}</small></div></div>`).join("")||'<div class="ui3-empty">Sem eventos recentes.</div>'}</div>
-      <button class="btn drawer-refresh" onclick="refreshLiveData(true)">↻ Atualizar agora</button>
-    </aside>`;
-  updateLiveChrome();
+}
+function toggleActivityPanel(){
+  const host=$("#activityPanelHost");if(!host)return;
+  const existing=$("#activityDrawer");
+  if(existing?.open){existing.close();return}
+  host.innerHTML=`<dialog id="activityDrawer" class="activity-drawer" aria-labelledby="activityDrawerTitle">
+    <div class="activity-drawer-head"><div><span>ATIVIDADE</span><h3 id="activityDrawerTitle">CloudentFlow ao vivo</h3></div><button type="button" onclick="toggleActivityPanel()" aria-label="Fechar atividade" autofocus>×</button></div>
+    <div class="activity-worker-summary"></div>
+    <p class="activity-drawer-status" role="status"></p>
+    <div class="activity-drawer-list"></div>
+    <button type="button" class="btn drawer-refresh" onclick="refreshActivityPanel()">↻ Atualizar agora</button>
+  </dialog>`;
+  const dialog=$("#activityDrawer");
+  dialog.addEventListener("click",event=>{
+    if(event.target!==dialog)return;
+    const bounds=dialog.getBoundingClientRect();
+    if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)dialog.close();
+  });
+  dialog.addEventListener("close",()=>{if(dialog.parentNode===host)dialog.remove()},{once:true});
+  dialog.showModal();
+  void refreshActivityPanel();
 }
 
 function commandItems(){
@@ -6007,7 +6071,10 @@ function updateLiveChrome(){
     pill.classList.toggle("working",loaded&&pending>0);
     pill.classList.toggle("offline",loaded&&!all);
     if(txt){
-      txt.textContent=!loaded?"Sincronizando automação…":pending>0?"CloudentFlow trabalhando · "+pending:(all?"Automação online":"Verificar automação");
+      if(NEON_BACKEND){
+        const active=neonActivityStatus?.uid===cloudSession?.user?.id?neonActivityStatus:null;
+        txt.textContent=active?.error?"Status indisponível":active?.data?.publication?.enabled?"Fila habilitada":active?.data?"Fila pausada":"Consultar atividade";
+      }else txt.textContent=!loaded?"Sincronizando automação…":pending>0?"CloudentFlow trabalhando · "+pending:(all?"Automação online":"Verificar automação");
     }
   }
   if(count){
@@ -6024,7 +6091,7 @@ async function refreshLiveData(showFeedback=false){
   if(!cloudSession||window.__cloudentGlobalRefreshing)return;
   window.__cloudentGlobalRefreshing=true;
   try{
-    const activityOpen=$("#activityPanelHost")?.classList.contains("open");
+    const activityOpen=$("#activityDrawer")?.open;
     const fullAutomation=currentPage==="automation"||currentPage==="smartTimes";
     const calendarVisible=currentPage==="calendar";
     const page=currentPage,uid=cloudSession.user?.id;
@@ -6040,7 +6107,8 @@ async function refreshLiveData(showFeedback=false){
       else tasks.push(loadProductionData());
     }
     // Logs custam caro e não precisam ser baixados enquanto o usuário não os está vendo.
-    if(activityOpen||(currentPage==="settings"&&settingsTab==="logs"))tasks.push(loadServerLogs());
+    if(currentPage==="settings"&&settingsTab==="logs")tasks.push(loadServerLogs());
+    if(activityOpen)tasks.push(refreshActivityPanel());
     // Production controllers already poll their own queue without replacing drafts/players.
     if(currentPage==="trialReels")tasks.push(loadTrialReels());
     if(currentPage==="settings"&&settingsTab==="health")tasks.push(loadSystemHealth());
@@ -6050,7 +6118,6 @@ async function refreshLiveData(showFeedback=false){
     const editing=!!$("#modalHost")?.children?.length||document.activeElement?.matches?.("input,textarea,select,[contenteditable='true']");
     updateLiveChrome();if(!calendarVisible&&!ownsQueue&&!editing)renderAll();
     if(showFeedback&&page==="production"&&window.CloudentMotionControl?.mode!=="genjutsu"&&!editing)productionPage();
-    if(activityOpen)toggleActivityPanel(true);
     if(showFeedback)toast("Dados atualizados.","ok");
   }catch(e){
     if(showFeedback)toast(e.message,"err");
@@ -12993,7 +13060,7 @@ async function init(){
 
   document.addEventListener("keydown",e=>{
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openCommandPalette()}
-    if(e.key==="Escape"){closeCommandPalette();if($("#activityPanelHost")?.classList.contains("open"))toggleActivityPanel()}
+    if(e.key==="Escape")closeCommandPalette()
   });
   setInterval(()=>{if(cloudSession&&!document.hidden)refreshLiveData(false)},60000);
 }
@@ -13119,7 +13186,7 @@ async function saveProductionTrial(button){
 init();
 </script>
 <script src="/runninghub-points.js?v=2"></script>
-<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=10"></script>
+<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=11"></script>
 <script src="/genjutsu-ui.js?v=34"></script>
 <script src="/genjutsu-v3-ui.js?v=11"></script>
 <script id="cloudentMotionControlScript" src="/motion-control-production.js?v=26"></script>

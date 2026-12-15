@@ -1,4 +1,4 @@
-const CACHE="cloudentflow-pwa-v137";
+const CACHE="cloudentflow-pwa-v138";
 const APP_SHELL="/";
 const STATIC=[APP_SHELL,"/manifest.webmanifest","/cloudent-icon.svg","/cloudent-notification-icon.svg"];
 
@@ -21,7 +21,7 @@ async function injectCalendarPatch(response){
     if(html.includes('src="/api/auth-config"'))html=html.replace(/<script\b[^>]*src=["']\/api\/auth-config["'][^>]*><\/script>/i,configTag);
     else html=html.replace('<head>','<head>'+configTag);
     // Native and cached documents use the same dashboard, after the inline SPA.
-    const dashboardTag='<script src="/runninghub-points.js?v=2"></script><script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=10"></script>';
+    const dashboardTag='<script src="/runninghub-points.js?v=2"></script><script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=11"></script>';
     html=html.replace(/<script\b[^>]*src=["'][^"']*runninghub-points\.js[^"']*["'][^>]*><\/script>/gi,'');
     html=html.replace(/<script\b[^>]*src=["'][^"']*dashboard-multi-account-patch\.js[^"']*["'][^>]*><\/script>/gi,'');
     html=html.includes('</body>')?html.replace('</body>',dashboardTag+'</body>'):html+dashboardTag;
