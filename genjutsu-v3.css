@@ -620,6 +620,11 @@
   background: #111215 !important;
 }
 
+#production.studio-page.studio-page [data-genjutsu-root] .production-note {
+  margin: 0;
+  text-align: left;
+}
+
 #production [data-genjutsu-root] .genjutsu-fixed-models {
   margin: 0;
   gap: 8px;
@@ -705,6 +710,10 @@
   gap: 10px clamp(10px, 1.5vw, 18px);
 }
 
+#production [data-genjutsu-root] .gv3-showcase:has(button.production-media-cell) {
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+
 #production [data-genjutsu-root] .gv3-feature {
   width: 100%;
   border-color: #40424a;
@@ -754,6 +763,7 @@
 
 #production.studio-page.studio-page [data-genjutsu-root] .gv3-primary-actions > .btn {
   flex: 0 1 auto !important;
+  width: auto !important;
   min-height: 44px !important;
   padding-inline: 10px !important;
 }
