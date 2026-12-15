@@ -6246,7 +6246,7 @@ function showPage(id){
   if(["faceSwap","upscale","faceSwapPhoto"].includes(id)&&cloudSession){window.ImagePipeline?.render(id)}
   if(id==="production"&&cloudSession&&window.CloudentMotionControl?.mode!=="genjutsu"){loadProductionData().then(()=>{if(currentPage==="production")productionPage()}).catch(e=>toast(e.message,"err"))}
   if(id==="admin"&&cloudSession)void refreshAdminPanel();
-  if(id==="overview"&&cloudSession&&window.refreshDashboardMultiAccount)void refreshDashboardMultiAccount(true);
+  if(id==="overview"&&cloudSession&&window.refreshDashboardMultiAccount)void syncDashboardLiveMetrics(false);
   if(["accounts","metrics"].includes(id)&&cloudSession){loadInstagramScaleSummary()}
   if(id==="calendar"&&cloudSession){refreshCalendarLiveData().catch(e=>toast(e.message,"err"))}
   if(id==="trialReels"&&cloudSession){loadTrialReels().then(()=>{if(currentPage==="trialReels")trialReelsPage()}).catch(e=>toast(e.message,"err"))}
@@ -13119,7 +13119,7 @@ async function saveProductionTrial(button){
 init();
 </script>
 <script src="/runninghub-points.js?v=2"></script>
-<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=9"></script>
+<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=10"></script>
 <script src="/genjutsu-ui.js?v=34"></script>
 <script src="/genjutsu-v3-ui.js?v=11"></script>
 <script id="cloudentMotionControlScript" src="/motion-control-production.js?v=26"></script>

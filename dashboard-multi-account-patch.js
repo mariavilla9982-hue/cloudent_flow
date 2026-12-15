@@ -11,7 +11,7 @@
   const neon=()=>typeof NEON_BACKEND!=='undefined'&&NEON_BACKEND;
   const mediaFields=[['reach','Alcance somado'],['likes','Curtidas'],['comments','Comentários'],['shares','Compart.'],['saves','Salvos']];
   const periods={'1':'Hoje','7':'Últimos 7 dias','30':'Últimos 30 dias','90':'Últimos 90 dias'};
-  let period='1',viewer='',generation=0,refreshing=false;
+  let period='1',accountScope='all',viewer='',generation=0,refreshing=false;
   const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number=value=>value===null||value===undefined||value===''||typeof value==='boolean'?null:(Number.isFinite(Number(value))&&Number(value)>=0?Number(value):null);
   const format=value=>value===null?'—':value.toLocaleString('pt-BR');
@@ -20,7 +20,7 @@
   function resetViewer(){
     const key=permitted()?sessionKey():'';
     if(key===viewer)return;
-    viewer=key;generation++;mediaCache.clear();followersCache.clear();pending.clear();refreshing=false;period='1';
+    viewer=key;generation++;mediaCache.clear();followersCache.clear();pending.clear();refreshing=false;period='1';accountScope='all';
   }
   function accounts(){
     if(!permitted()||!Array.isArray(platformAccounts))return [];
@@ -76,11 +76,11 @@
     pending.set(requestKey,task);
     try{await task}finally{if(pending.get(requestKey)===task)pending.delete(requestKey)}
   }
-  async function load(force=false){
+  async function load(force=false,scope=accountScope){
     resetViewer();
     if(!permitted())return;
     const key=viewer,epoch=generation,days=period;
-    const queue=accounts();
+    const queue=accounts().filter(account=>scope==='all'||account.id===scope);
     // At most three accounts in flight, independent failures and no extra polling.
     await Promise.allSettled(Array.from({length:Math.min(3,queue.length)},async()=>{
       while(queue.length&&permitted()&&sessionKey()===key&&generation===epoch){
@@ -121,21 +121,28 @@
     if(cloudLoading){host.innerHTML=loadingShell('Carregando dashboard');return}
     const title=document.getElementById('pageTitle');
     if(currentPage==='overview'&&title)title.textContent='Dashboard';
-    const rows=accounts().map(accountStats),views=total(rows,'views'),reels=total(rows,'reels'),stories=total(rows,'stories'),followers=total(rows,'followers');
+    const connected=accounts();
+    const selected=connected.find(account=>account.id===accountScope);
+    if(!selected)accountScope='all';
+    const rows=(selected?[selected]:connected).map(accountStats);
+    const views=total(rows,'views'),reels=total(rows,'reels'),stories=total(rows,'stories'),followers=total(rows,'followers');
+    const scopeOptions=[{id:'all',displayName:'Todas'},...connected];
     const expected=rows.filter(row=>row.mediaCount!==0).length;
     const available=rows.filter(row=>row.views!==null).length;
     const oldest=rows.map(row=>row.collected).filter(Boolean).sort()[0];
     const waiting=rows.some(row=>row.waiting);
     const issue=rows.some(row=>row.mediaError||row.followersError);
-    const freshness=oldest?' · Última coleta mais antiga '+dateLabel(oldest):'';
+    const freshness=oldest?(selected?' · Última coleta ':' · Coleta mais antiga ')+dateLabel(oldest):'';
     const updated=refreshing?'Consultando o Instagram…':waiting?'Carregando métricas…':
       issue?'Algumas métricas não puderam ser atualizadas'+freshness:
       rows.some(row=>row.refreshLimited)?'Uma conta teve coleta recente · exibindo os dados salvos disponíveis'+freshness:
       'Dados do Instagram'+freshness;
     const ranked=[...rows].sort((a,b)=>(b.views??-1)-(a.views??-1));
+    const focusedScope=host.contains?.(document.activeElement)?document.activeElement?.dataset?.dashboardScope:null;
     host.innerHTML=`<div class="cf-dash">
       <header class="cf-dash-heading"><h2>Visão geral</h2><div class="cf-dash-tools"><label class="cf-dash-period"><span class="cf-dash-sr">Período das visualizações</span><select aria-label="Período das visualizações" onchange="setDashboardAnalyticsPeriod(this.value)">${Object.entries(periods).map(([value,label])=>`<option value="${value}" ${value===period?'selected':''}>${label}</option>`).join('')}</select></label><button type="button" class="cf-dash-refresh" aria-label="Atualizar métricas" title="Atualizar métricas" onclick="refreshDashboardMultiAccount(true)" ${refreshing?'disabled':''}>↻</button></div></header>
-      <section class="cf-dash-panel" aria-label="Resumo do Instagram" aria-busy="${waiting||refreshing}">
+      ${connected.length>1?`<div class="cf-dash-scope" role="group" aria-label="Filtrar por conta">${scopeOptions.map(option=>`<button type="button" data-dashboard-scope="${safe(option.id)}" aria-pressed="${option.id===accountScope}" onclick="setDashboardAccount(this.dataset.dashboardScope)">${safe(option.displayName)}</button>`).join('')}</div>`:''}
+      <section class="cf-dash-panel" aria-label="${selected?'Resumo do Instagram de '+safe(selected.displayName):'Resumo do Instagram'}" aria-busy="${waiting||refreshing}">
         <div class="cf-dash-summary">
           <div class="cf-dash-primary"><strong>${format(views)}</strong><span>Visualizações dos conteúdos publicados no período</span></div>
           <div class="cf-dash-breakdown"><div><span>Reels</span><b>${format(reels)}</b></div><div><span>Stories</span><b>${format(stories)}</b>${neon()&&stories===null?'<small>Sem coleta</small>':''}</div><div><span>Seguidores</span><b>${format(followers)}</b></div></div>
@@ -143,7 +150,7 @@
         <p class="cf-dash-updated" role="status">${rows.length?safe(updated):'Conecte uma conta Instagram na Central de Contas para ver as métricas.'}</p>
         ${rows.some(row=>(row.views===null&&row.mediaCount!==0)||row.followers===null)?'<p class="cf-dash-warning">Totais parciais: somam somente os dados disponíveis. Visualizações: '+available+'/'+expected+' contas com mídias · Seguidores: '+rows.filter(row=>row.followers!==null).length+'/'+rows.length+' contas.</p>':''}
       </section>
-      <section class="cf-dash-accounts" aria-label="Métricas por conta"><h3>Por conta</h3><div class="cf-dash-account-grid">${ranked.map((row,index)=>`
+      <section class="cf-dash-accounts" aria-label="Métricas por conta"><h3>${selected?'Detalhes da conta':'Por conta'}</h3><div class="cf-dash-account-grid">${ranked.map((row,index)=>`
         <article class="cf-dash-account">
           <span class="cf-dash-rank" aria-hidden="true">${index+1}</span>
           <span class="cf-dash-avatar" aria-hidden="true">${safe(Array.from(row.account.displayName)[0]?.toUpperCase()||'?')}</span>
@@ -163,20 +170,28 @@
       ${window.CloudentPoints?.markup()||''}
       <footer class="cf-dash-footer"><div><button type="button" onclick="showPage('metrics')">Ver métricas →</button><button type="button" onclick="showPage('admin')">Painel de admin</button></div><small>Fonte: Instagram (Meta)${neon()?' · Coleta automática a cada 30 min':''}</small></footer>
     </div>`;
+    if(focusedScope)Array.from(host.querySelectorAll('[data-dashboard-scope]')).find(button=>button.dataset.dashboardScope===accountScope)?.focus();
     if(rows.some(row=>row.waiting)&&!refreshing)void load(false);
     if(currentPage==='overview')void window.CloudentPoints?.load();
   }
+  window.setDashboardAccount=value=>{
+    resetViewer();
+    if(!permitted()||(value!=='all'&&!accounts().some(account=>account.id===value)))return;
+    accountScope=value;
+    render();
+    void load(false);
+  };
   window.setDashboardAnalyticsPeriod=value=>{
     if(!Object.hasOwn(periods,String(value)))return;
     period=String(value);render();void load(false);
   };
   window.refreshDashboardMultiAccount=async(force=false)=>{
     resetViewer();if(!permitted()||refreshing)return;
-    const key=viewer,epoch=generation;refreshing=true;render();
+    const key=viewer,epoch=generation,scope=accountScope;refreshing=true;render();
     try{
       if(force&&typeof loadPlatformAccounts==='function')await loadPlatformAccounts().catch(()=>{});
       if(!permitted()||sessionKey()!==key||generation!==epoch)return;
-      await load(force);
+      await load(force,scope);
     }finally{
       if(sessionKey()===key&&generation===epoch){refreshing=false;if(currentPage==='overview')render()}
     }
@@ -199,6 +214,10 @@
     .cf-dash-refresh,.cf-dash-period select,.cf-dash-period-label{border:1px solid #404040;border-radius:8px;background:#151515;color:#eee;min-height:42px;padding:8px 12px;font:inherit;font-size:13px}
     .cf-dash-refresh{cursor:pointer;font-size:20px;width:44px}
     .cf-dash-refresh:hover{background:#262626}
+    .cf-dash-scope{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 0}
+    .cf-dash-scope button{min-height:42px;padding:8px 14px;border:1px solid #3b3b3b;border-radius:9px;background:#181818;color:#e1e1e1;font:inherit;font-size:13px;cursor:pointer}
+    .cf-dash-scope button:hover{background:#242424}
+    .cf-dash-scope button[aria-pressed="true"]{border-color:#ededed;background:#ededed;color:#141414;font-weight:650}
     .cf-dash-refresh:disabled{cursor:wait;opacity:.55}
     .cf-dash-period-label{display:inline-flex;align-items:center}
     .cf-dash-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:22px;padding:28px 0 16px}
