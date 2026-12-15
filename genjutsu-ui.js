@@ -72,22 +72,39 @@
     const child=job.production,m=job.meta||{},state=child?.genjutsu;
     if(child?.result_video_id)return child.status==='ready'?'Vídeo pronto':'Vídeo salvo · processamento em andamento';
     if(child?.status==='failed'||job.status==='failed')return 'Precisa de atenção';
-    if(m.stage==='control_motion'){
+    if(child||m.stage==='control_motion'||m.stage==='motion'){
       if(state?.phase==='provider_waiting')return 'Prompt · aguardando nova tentativa automática';
       if(state?.phase==='quota_waiting')return 'Aguardando cota do Gemini';
-      if(state?.phase==='generating')return 'Gemini · preparando prompt';
+      if(state?.phase==='generating')return 'Gemini · criando o prompt';
       if(state?.phase==='processing'||state?.phase==='preparing')return 'Gemini · analisando as mídias';
       if(state?.providerStatus==='SUCCESS')return 'RunningHub concluiu · aguardando vídeo de saída';
       if(state?.providerPending)return 'Aguardando vaga no RunningHub';
-      if(child?.status==='uploading')return 'Enviando à RunningHub';
+      if(child?.status==='uploading')return 'Enviando ao RunningHub';
       if(child?.status==='running')return 'GENJUTSU · gerando vídeo';
       if(child?.status==='queued')return 'Na fila da RunningHub';
-      return state?.phase==='complete'?'Prompt pronto · aguardando vaga':'Na fila do Gemini';
+      return state?.phase==='complete'?'Prompt pronto · aguardando vaga':'Aguardando análise do Gemini';
     }
     if(m.stage==='upscale')return job.status==='waiting'?'Na fila do Upscale':'Preparando foto · Upscale';
     if(m.stage==='face_swap')return job.status==='waiting'?'Na fila do Face Swap':'Preparando foto · Face Swap';
     if(m.stage==='frame_ready')return 'Frame pronto · aguardando a fila';
     return 'Preparando envio';
+  }
+  function workflowStep(job){
+    const child=job.production, state=child?.genjutsu, display=state?.display;
+    if(child?.result_video_id||display?.key==='complete'||child?.status==='ready')return 4;
+    if(display?.key==='capturing'||state?.providerStatus==='SUCCESS')return 4;
+    if(display?.key==='running'||child?.status==='running'||state?.providerStatus==='RUNNING'||child?.execution_confirmed)return 3;
+    if(['video_waiting','uploading','provider_queued'].includes(display?.key)||
+      state?.phase==='complete'||['uploading','queued'].includes(child?.status))return 2;
+    return child||['motion','control_motion','frame_ready'].includes(job.meta?.stage)?1:0;
+  }
+  function workflowMarkup(step,complete,active,halted){
+    const labels=['Envio','Prompt','Fila','Geração','Vídeo'];
+    return '<ol class="genjutsu-workflow" aria-label="Etapas do GENJUTSU 0">'+labels.map((label,index)=>{
+      const current=!complete&&index===step;
+      const state=complete||index<step?'done':current?(halted?'halted':'current'):'pending';
+      return '<li data-step-state="'+state+'"'+(current?' aria-current="step"':'')+'><span class="genjutsu-segment'+(current&&active?' moving':'')+'" aria-hidden="true"></span><span>'+label+'</span></li>';
+    }).join('')+'</ol>';
   }
   function retryMarkup(job){
     const p=job.production,d=p?.genjutsu?.display;
@@ -100,7 +117,7 @@
     const start=Date.parse(d?.executionStartedAt||p?.started_at),end=Date.parse(d?.completedAt||p?.completed_at);
     const execution=(d?.executionConfirmed??p?.execution_confirmed)&&Number.isFinite(start);
     const clock=execution?'<span class="genjutsu-elapsed" data-gen-start="'+start+'" data-gen-end="'+(Number.isFinite(end)?end:0)+'" data-gen-done="'+(terminal?'1':'0')+'"></span>':
-      '<span class="genjutsu-elapsed">'+(terminal?'Execução · não iniciada':'Execução · aguardando início')+'</span>';
+      '';
     const wait=Date.parse(d?.waitingStartedAt||p?.created_at||job.created_at),waitEnd=Date.parse(d?.waitingEndedAt||(execution?p?.started_at:null)||(terminal?(p?.completed_at||job.completed_at||p?.updated_at||job.updated_at):null));
     return clock+(Number.isFinite(wait)?'<span class="genjutsu-wait" data-gen-wait="'+wait+'" data-gen-wait-end="'+(Number.isFinite(waitEnd)?waitEnd:0)+'">Espera · 00:00</span>':'');
   }
@@ -149,14 +166,12 @@
       const state=cancelled?'cancelled':failed?'failed':finished?'ready':child?.status==='running'?'running':child?.status==='queued'?'queued':'waiting';
       const label=retrying?'Retomando…':cancelled?'Cancelado':uncertain?'Envio sem confirmação':phase(job);
       const live=!finished&&!failed,d=child?.genjutsu?.display;
-      const activity=live&&(d?d.activity:['generating','processing','preparing'].includes(child?.genjutsu?.phase)||['uploading','running'].includes(child?.status));
-      const value=d?.progress,validProgress=live&&value&&Number.isFinite(value.value)&&Number.isFinite(value.max)&&value.max>0;
+      const activity=live&&(d?d.activity:['generating','processing','preparing'].includes(child?.genjutsu?.phase)||['uploading','running'].includes(child?.status||job.status));
+      const value=d?.progress,validProgress=live&&value&&Number.isFinite(value.value)&&Number.isFinite(value.max)&&value.max>0&&value.value>=0&&value.value<=value.max;
       const progress=validProgress?Math.round(value.value/value.max*100):null;
-      const bar=live?'<div class="production-progress genjutsu-track '+(activity&&!validProgress?'indeterminate animated':'')+' '+(!activity?'is-waiting '+state:'')+'" role="progressbar" aria-label="'+e(label)+'"'+(validProgress?' aria-valuemin="0" aria-valuemax="'+value.max+'" aria-valuenow="'+value.value+'"':'')+' aria-valuetext="'+e(label)+'"><i'+(validProgress?' style="width:'+progress+'%"':'')+'></i></div>':'';
-      const execution=Boolean(d?.executionConfirmed??child?.execution_confirmed);
-      const steps=activity&&execution&&child?.status==='running'
-        ?'<small class="studio-active-steps">Prompt ✓ <span aria-hidden="true">→</span> <b>Gerando vídeo</b> <span aria-hidden="true">→</span> Resultado</small>':'';
-      const detail=validProgress?'<small class="genjutsu-node-progress">Etapa atual · node '+e(value.node)+' · '+value.value+'/'+value.max+'</small>':'';
+      const bar=validProgress?'<div class="production-progress genjutsu-track" role="progressbar" aria-label="Progresso do nó atual" aria-valuemin="0" aria-valuemax="'+value.max+'" aria-valuenow="'+value.value+'"><i style="width:'+progress+'%"></i></div>':'';
+      const step=workflowStep(job);
+      const detail=validProgress?'<small class="genjutsu-node-progress">'+(value.node!=null?'Nó '+e(value.node)+' · ':'')+value.value+'/'+value.max+'</small>':'';
       const id=e(job.id),n=jobs.length-i,model=job.meta?.character_name||(job.meta?.input_mode==='manual_frame'?'Frame enviado':'Modelo');
       const media=job.media,hasFrame=media?.frame!==false,hasOriginal=media?.original!==false;
       const prioritized=!!(job.queue_priority_at||child?.queue_priority_at);
@@ -172,16 +187,18 @@
       const generated=child?.completed_at||job.completed_at||job.created_at;
       const filename=job.meta?.source_file_name||job.original_file_name||'Vídeo '+n;
       return '<article class="gv3-job genjutsu-card '+(finished?'is-complete':'')+'" '+(hidden?'hidden':'')+' data-studio-state="'+(activity?'active':state==='cancelled'?'failed':state)+'" data-gen-state="'+e(d?.key||state)+'" data-gen-job="'+id+'">'+
-        '<header class="gv3-job-header"><div class="gv3-job-identity"><strong class="gv3-job-title" title="'+e(filename)+'">'+e(filename)+'</strong><span class="gv3-mode-tag studio-identity studio-model-tag" data-character="'+e(job.meta?.character_id||'')+'">'+e(model)+'</span>'+(prioritized?'<small class="gv3-mode-tag">Prioridade</small>':'')+(child?.scheduled?'<small class="gv3-mode-tag">Agendado</small>':'')+'</div>'+(generated?'<time class="gv3-job-time">'+e(new Date(generated).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}))+'</time>':'')+'</header>'+
-        '<div class="gv3-showcase"><div class="gv3-feature"><'+(hasResult?'div':'button type="button"')+' class="production-media-cell" '+(hasResult?'data-preview':'data-original')+'="'+id+'" aria-label="'+(hasResult?'Ver resultado':'Ver vídeo original')+' · Vídeo '+n+'" title="'+e(job.meta?.source_file_name||job.original_file_name)+'"><span class="production-media-preview-shell" '+(hasFrame||hasResult?'data-job-media="'+id+'"':'data-thumb-unavailable')+'><span class="genjutsu-preview-placeholder">'+(hasFrame||hasResult?'▶':'Sem prévia')+'</span></span></'+(hasResult?'div':'button')+'></div>'+
-        '<div class="gv3-showcase-controls"><div class="production-job-state">'+bar+
-        '<span class="production-status '+state+'" role="status">'+(activity?'<i class="genjutsu-activity" aria-hidden="true"></i>':'')+e(label)+'</span>'+steps+detail+retryMarkup(job)+
+        '<header class="gv3-job-header"><div class="gv3-job-identity"><strong class="gv3-job-title" title="'+e(filename)+'">'+e(filename)+'</strong><span class="gv3-mode-tag studio-identity studio-model-tag" data-character="'+e(job.meta?.character_id||'')+'">'+e(model)+'</span>'+(prioritized?'<small class="gv3-mode-tag">Prioridade</small>':'')+(child?.scheduled?'<small class="gv3-mode-tag">Agendado</small>':'')+'</div>'+(generated?'<time class="gv3-job-time">'+e(new Date(generated).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}))+'</time>':'')+
+        '<details class="genjutsu-more"><summary aria-label="Mais ações de '+e(filename)+'" title="Mais ações">⋯</summary><div class="genjutsu-menu">'+actions+'<button type="button" class="btn danger" data-delete="'+id+'">Excluir</button></div></details></header>'+
+        '<div class="gv3-showcase"><div class="gv3-feature"><button type="button" class="production-media-cell" '+(hasResult?'data-preview':'data-original')+'="'+id+'" aria-label="'+(hasResult?'Ver resultado':'Ver vídeo original')+' · Vídeo '+n+'" title="'+e(job.meta?.source_file_name||job.original_file_name)+'"><span class="production-media-preview-shell" '+(hasFrame||hasResult?'data-job-media="'+id+'"':'data-thumb-unavailable')+'><span class="genjutsu-preview-placeholder">'+(hasFrame||hasResult?'▶':'Sem prévia')+'</span></span></button></div>'+
+        '<div class="gv3-showcase-controls"><div class="production-job-state">'+
+        '<span class="production-status '+state+'" role="status">'+(activity?'<i class="genjutsu-activity" aria-hidden="true"></i>':'')+e(label)+'</span>'+
+        workflowMarkup(step,finished&&!cancelled,activity&&!validProgress,failed||cancelled||uncertain)+bar+detail+retryMarkup(job)+
         '<div class="genjutsu-times">'+elapsedMarkup(job,finished||failed)+'</div>'+
-        (error?'<em role="alert" title="'+e(error)+'">'+e(error)+'</em>':'')+'</div></div>'+
-        '<div class="production-job-actions gv3-primary-actions">'+(hasResult?'<button type="button" class="btn primary" data-preview="'+id+'">Ver vídeo</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
+        (error?'<em role="alert" title="'+e(error)+'">'+e(error)+'</em>':'')+'</div>'+
+        '<div class="production-job-actions gv3-primary-actions"'+(hasResult||retry?'':' hidden')+'>'+(hasResult?'<button type="button" class="btn primary" data-preview="'+id+'">Ver vídeo</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
         (hasResult?'<button type="button" class="btn" data-calendar="'+id+'"'+(child.status==='ready'?'':' disabled aria-describedby="gen-calendar-wait-'+id+'"')+'>Agendar</button>'+(child.status==='ready'?'':'<small id="gen-calendar-wait-'+id+'" role="status">O agendamento será liberado quando a finalização da task terminar.</small>'):'')+
         (retry?'<button type="button" class="btn" data-retry="'+id+'"'+(retrying?' disabled aria-busy="true"':'')+'>'+(retrying?'Retomando…':'Tentar novamente')+'</button>':'')+
-        '<details class="genjutsu-more"><summary aria-label="Mais ações de '+e(filename)+'" title="Mais ações">⋯</summary><div class="genjutsu-menu">'+actions+'<button type="button" class="btn danger" data-delete="'+id+'">Excluir</button></div></details></div></div></article>';
+        '</div></div></div></article>';
     }).join('')||'<div class="production-empty"><b>Nenhum vídeo na fila</b><small>Adicione um vídeo e uma foto em Nova geração.</small></div>';
     if(markup===jobsMarkup&&node.innerHTML)return;
     const openMenu=node.querySelector?.('.genjutsu-more[open]')?.closest?.('[data-gen-job]')?.dataset.genJob;
@@ -269,7 +286,7 @@
           job.media?.frame===false?null:previewURL(id,'frame').catch(()=>null)
         ]);
         if(!current())return;
-        const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.className='gv3-featured-video';
+        const video=document.createElement('video');video.playsInline=true;video.preload='metadata';video.className='gv3-featured-video';video.setAttribute('aria-hidden','true');
         if(poster?.url)video.poster=poster.url;
         video.addEventListener('error',unavailable,{once:true});
         video.src=output.url;target.replaceChildren(video);return;

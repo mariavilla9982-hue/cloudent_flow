@@ -543,7 +543,6 @@
 #production :is([data-genjutsu-root],[data-genjutsu-v3]) .gv3-job-title { white-space: nowrap; }
 #production :is([data-genjutsu-root],[data-genjutsu-v3]) .gv3-selected-note { border-radius: 10px; }
 #production :is([data-genjutsu-root],[data-genjutsu-v3]) .gv3-primary-actions .btn { overflow-wrap: normal; word-break: normal; }
-#production [data-genjutsu-root] .gv3-feature .production-media-preview-shell:has(video)::after { content: none; }
 @media(max-width:700px) {
   #production :is([data-genjutsu-root],[data-genjutsu-v3]) .gv3-filters { flex-wrap: wrap; }
   #production :is([data-genjutsu-root],[data-genjutsu-v3]) .gv3-showcase { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -684,9 +683,47 @@
 
 #production [data-genjutsu-root] .gv3-job-header {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 10px;
   border: 0;
   padding: 0;
+}
+
+#production [data-genjutsu-root] .gv3-job-time {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+#production.studio-page.studio-page [data-genjutsu-root] .gv3-primary-actions[hidden] {
+  display: none !important;
+}
+
+#production [data-genjutsu-root] .gv3-job-header .genjutsu-more {
+  grid-column: 3;
+}
+
+#production [data-genjutsu-root] .gv3-job-header .genjutsu-more > summary {
+  border-radius: 8px;
+  background: transparent;
+}
+
+@media (max-width: 600px) {
+  #production [data-genjutsu-root] .gv3-job-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+
+  #production [data-genjutsu-root] .gv3-job-time { grid-column: 1; }
+  #production [data-genjutsu-root] .gv3-job-header .genjutsu-more {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  #production [data-genjutsu-root] .gv3-job-header .genjutsu-more[open] .genjutsu-menu {
+    position: absolute;
+    right: 0;
+    width: min(208px, 65vw);
+  }
 }
 
 #production [data-genjutsu-root] .gv3-job-header .gv3-job-title {
@@ -705,13 +742,9 @@
 }
 
 #production [data-genjutsu-root] .gv3-showcase {
-  grid-template-columns: clamp(92px, 17vw, 148px) minmax(0, 1fr);
+  grid-template-columns: clamp(58px, 10vw, 76px) minmax(0, 1fr);
   align-items: start;
-  gap: 10px clamp(10px, 1.5vw, 18px);
-}
-
-#production [data-genjutsu-root] .gv3-showcase:has(button.production-media-cell) {
-  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
 }
 
 #production [data-genjutsu-root] .gv3-feature {
@@ -755,8 +788,8 @@
 
 #production.studio-page.studio-page [data-genjutsu-root] .gv3-primary-actions {
   grid-column: 1 / -1 !important;
-  padding-top: 10px !important;
-  border-top: 1px solid #303137;
+  padding: 0 !important;
+  margin: 0 !important;
   align-items: start;
   gap: 6px;
 }
@@ -783,10 +816,6 @@
 }
 
 @media (max-width: 600px) {
-  #production [data-genjutsu-root] .gv3-showcase {
-    grid-template-columns: clamp(90px, 27vw, 126px) minmax(0, 1fr);
-  }
-
   #production.studio-page.studio-page [data-genjutsu-root] .production-drop-live {
     height: 124px !important;
   }
@@ -805,4 +834,85 @@
 
 [data-genjutsu-root] [data-draft-route] {
   margin: 10px 0;
+}
+
+#production [data-genjutsu-root] .genjutsu-card {
+  --workflow-line: #333741;
+  --workflow-text: #aeb4c2;
+  --workflow-done: #79d7b4;
+  --workflow-current: #9cb7ff;
+}
+
+#production.studio-page.studio-page [data-genjutsu-root] .genjutsu-card .production-status {
+  color: #edf0f7;
+  font-size: 14px !important;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+#production [data-genjutsu-root] .genjutsu-workflow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 3px 0 2px;
+}
+
+#production [data-genjutsu-root] .genjutsu-workflow li {
+  display: grid;
+  gap: 5px;
+  color: var(--workflow-text);
+  font-size: clamp(9px, 1vw, 11px);
+  line-height: 1.15;
+}
+
+#production [data-genjutsu-root] .genjutsu-segment {
+  height: 5px;
+  border-radius: 8px;
+  background: var(--workflow-line);
+  overflow: hidden;
+}
+
+#production [data-genjutsu-root] [data-step-state="done"] .genjutsu-segment {
+  background: var(--workflow-done);
+}
+
+#production [data-genjutsu-root] [data-step-state="current"] {
+  color: var(--workflow-current);
+  font-weight: 700;
+}
+
+#production [data-genjutsu-root] [data-step-state="current"] .genjutsu-segment {
+  background: var(--workflow-current);
+}
+
+#production [data-genjutsu-root] .genjutsu-segment.moving::after {
+  content: "";
+  display: block;
+  width: 55%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, #fff, transparent);
+  animation: genjutsu-segment-sweep 1.6s ease-in-out infinite;
+}
+
+@keyframes genjutsu-segment-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(190%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #production [data-genjutsu-root] .genjutsu-segment.moving::after { animation: none; }
+}
+
+#production [data-genjutsu-root] [data-step-state="halted"] {
+  color: #ffb1b1;
+}
+
+#production [data-genjutsu-root] [data-step-state="halted"] .genjutsu-segment {
+  background: #e88b8b;
+}
+
+#production [data-genjutsu-root] .genjutsu-times {
+  font-variant-numeric: tabular-nums;
 }

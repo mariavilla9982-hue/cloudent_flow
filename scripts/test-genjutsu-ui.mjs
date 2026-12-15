@@ -56,7 +56,7 @@ assert(container.innerHTML.includes('genjutsu-upload-workspace'));assert(!contai
 assert(!nodes.get('[data-gen-jobs]').innerHTML.includes('<progress'));
 assert.equal(mediaBoxes.frame.media.src,'https://b2.test/result.mp4');
 assert.equal(mediaBoxes.frame.media.poster,'https://b2.test/frame.webp');
-assert.equal(mediaBoxes.frame.media.controls,true);
+assert.equal(mediaBoxes.frame.media.controls,undefined,'open the larger player via the preview button');
 assert.equal(mediaBoxes.frame.media.playsInline,true);
 const oldMedia=mediaBoxes.frame.media;await c.window.CloudentGenjutsu.refresh();
 assert.equal(mediaBoxes.frame.media,oldMedia,'polling preserves the inline player');
