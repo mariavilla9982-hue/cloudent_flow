@@ -27,7 +27,8 @@
     const input=box.querySelector('input');input.disabled=!custom;input.required=custom&&!d?.original;
     root.querySelector('[data-character-count]').textContent=custom?'Envie a foto da modelo que você quer usar.':d?.character?'Folha selecionada: '+photoCharacters.find(c=>c.id===d.character).name:'Escolha uma modelo.';
   }
-  let characterRequest=null;
+  let characterRequest=null,photoOptionsRequest=null;
+  const pinnedPhotoIds=new Map();
   const characterPreviewUrls=new Map();
   const elapsedText=start=>{
     const ms=Date.parse(start||"");if(!Number.isFinite(ms))return "Aguardando início";
@@ -56,12 +57,19 @@
   async function loadCharacters(root){
     const uid=owner;
     try{
-      if(!characterRequest)characterRequest=cloudFetch('?resource=image-pipeline-characters')
-        .catch(err=>{characterRequest=null;throw err;});
-      const r=await characterRequest;
+      const photo=root.id==='faceSwapPhoto';
+      if(photo){
+        photoOptionsRequest=cloudFetch('?resource=image-pipeline-characters&source=face_swap_photo');
+      }else if(!characterRequest){
+        characterRequest=cloudFetch('?resource=image-pipeline-characters')
+          .catch(err=>{characterRequest=null;throw err;});
+      }
+      const r=await (photo?photoOptionsRequest:characterRequest);
       if(uid!==cloudSession?.user?.id||!root.isConnected)return;
       for(const character of r.characters||[]){
-        let url=characterPreviewUrls.get(character.id);
+        if(photo)pinnedPhotoIds.set(character.id,character.photo_id);
+        const previewKey=photo?'photo:'+character.id+':'+(character.photo_id||'preset'):character.id;
+        let url=character.photo_id?null:characterPreviewUrls.get(previewKey);
         if(!url){
           const source=String(character.preview_url||"");
           const match=/^data:([^;]+);base64,(.+)$/s.exec(source);
@@ -69,8 +77,9 @@
             const bytes=Uint8Array.from(atob(match[2]),ch=>ch.charCodeAt(0));
             url=URL.createObjectURL(new Blob([bytes],{type:match[1]}));
           }else url=source;
-          characterPreviewUrls.set(character.id,url);
+          if(!character.photo_id)characterPreviewUrls.set(previewKey,url);
         }
+        if(!url)continue;
         for(const img of root.querySelectorAll('[data-character-preview="'+character.id+'"]')){
           if(img.src!==url)img.src=url;
           img.loading="lazy";img.decoding="async";img.hidden=false;
@@ -205,7 +214,7 @@
   }
   function resetOwner(){
     const id=cloudSession?.user?.id||'';if(id===owner)return;
-    owner=id;generation++;jobs=[];previewCache.clear();resultCache.clear();characterRequest=null;
+    owner=id;generation++;jobs=[];previewCache.clear();resultCache.clear();characterRequest=null;photoOptionsRequest=null;pinnedPhotoIds.clear();
     for(const url of characterPreviewUrls.values())if(url?.startsWith("blob:"))URL.revokeObjectURL(url);
     characterPreviewUrls.clear();
     for(const key of Object.keys(viewFilters))delete viewFilters[key];for(const key of Object.keys(searchTerms))delete searchTerms[key];
@@ -253,17 +262,27 @@
   async function refresh(){
     if(loading||!cloudSession||!sources[currentPage])return;loading=true;
     const g=++generation,uid=cloudSession.user?.id;
-    try{if(typeof loadPanelViews==='function')await loadPanelViews();const r=await cloudFetch('?resource=image-pipeline');if(g!==generation||uid!==cloudSession?.user?.id)return;jobs=r.jobs||[];drawJobs();}
+    try{
+      if(['faceSwapPhoto','faceSwap'].includes(currentPage)&&typeof NEON_BACKEND!=='undefined'&&NEON_BACKEND){
+        await request('neon-photo-tick',{}).catch(()=>{});
+      }
+      if(typeof loadPanelViews==='function')await loadPanelViews();const r=await cloudFetch('?resource=image-pipeline');if(g!==generation||uid!==cloudSession?.user?.id)return;jobs=r.jobs||[];drawJobs();}
     catch(err){const root=document.querySelector('#'+currentPage+' [data-pipeline-error]');if(root)root.textContent=err.message;}
     finally{loading=false;}
   }
+  const pipelineStatus=j=>j.meta?.source===sources.faceSwap&&j.production?j.production.status:j.status;
   function label(j){
     const m=j.meta||{};
     if(m.video_workflow?.key==='genjutsu_v3'&&m.pipeline_status==='CONTROL_MOTION_RUNNING')return m.upscale_skipped?'Face Swap ✓ · GENJUTSU V3 processando…':'Face Swap ✓ · GENJUTSU V3 processando…';
     if(m.video_workflow?.key==='genjutsu_v3'&&m.pipeline_status==='CONTROL_MOTION_WAITING')return m.upscale_skipped?'Face Swap ✓ · GENJUTSU V3 aguardando…':'Face Swap ✓ · GENJUTSU V3 aguardando…';
     if(m.video_workflow?.key==='genjutsu_v3'&&m.pipeline_status==='UPSCALE_SKIPPED')return 'Face Swap ✓ · Encaminhando ao GENJUTSU V3…';
+    if(m.provider_queue_waiting&&!j.runninghub_task_id&&j.status==='waiting')return 'Aguardando vaga no RunningHub';
     if(j.production?.status==='ready')return 'Vídeo pronto';
-    if(j.status==='ready')return m.source==='face_swap_natural'?'Vídeo pronto':'Imagem pronta';
+    if(pipelineStatus(j)==='ready')return m.source==='face_swap_natural'?'Vídeo pronto':'Imagem pronta';
+    if(m.neon_photo&&m.video_workflow?.key==='genjutsu'&&m.stage==='control_motion'){
+      const next={running:'gerando vídeo',queued:'na fila do RunningHub',uploading:'enviando ao RunningHub',failed:'com falha',cancelled:'cancelado'}[j.production?.status]||'aguardando na fila';
+      return 'Face Swap concluído · GENJUTSU '+next;
+    }
     if(j.status==='failed'||j.production?.status==='failed')return 'Falha em '+({face_swap:'Face Swap',upscale:'Upscale',control_motion:'Control Motion'}[m.error_stage||m.stage]||'processamento');
     return {UPLOADING:'Aguardando upload',UPLOADED:'Arquivos enviados',FACE_SWAP_RUNNING:'Face Swap processando…',FACE_SWAP_COMPLETED:'Face Swap concluído',UPSCALE_RUNNING:'Face Swap ✓ · Upscale processando…',CONTROL_MOTION_RUNNING:'Face Swap ✓ · Vídeo em processamento…',COMPLETED:'Concluído'}[m.pipeline_status]||'Aguardando';
   }
@@ -275,7 +294,7 @@
       ['waiting','motion_waiting','queued'].includes(status)||p?.meta?.provider_queue_waiting===true||j.meta?.stage!=='control_motion'&&j.meta?.provider_queue_waiting===true);
   }
   function pipelineSteps(j){
-    const m=j.meta||{},ready=j.status==='ready'||j.production?.status==='ready';
+    const m=j.meta||{},ready=pipelineStatus(j)==='ready';
     const natural=m.source==='face_swap_natural',manual=m.source==='upscale_manual';
     const steps=[{key:'upload',name:manual?'Imagem':natural?'Upload':'Imagens',done:m.stage!=='upload'}];
     if(!manual)steps.push({key:'face_swap',name:'Face Swap',done:!!m.face_swap_result});
@@ -287,7 +306,7 @@
     if(natural)steps.push({key:'control_motion',name:workflowLabel(j),done:ready});
     if(ready)steps.forEach(step=>step.done=true);
     const cancelled=m.stage==='control_motion'&&(j.status==='cancelled'||j.production?.status==='cancelled');
-    const failed=j.status==='failed'||j.production?.status==='failed',queued=!cancelled&&!ready&&!failed&&queueState(j);
+    const failed=pipelineStatus(j)==='failed',queued=!cancelled&&!ready&&!failed&&queueState(j);
     const current=steps.findIndex(step=>!step.done);
     steps.forEach((step,index)=>step.state=step.done?'done':index===current?(cancelled?'waiting':failed?'failed':queued?'queued':'active'):'waiting');
     return {steps,ready,failed,queued,cancelled,done:steps.filter(step=>step.done).length,current};
@@ -296,29 +315,32 @@
     const uid=owner;
     for(const j of rows){
       const target=node.querySelector('[data-pipeline-preview="'+j.id+'"]');if(!target)continue;
-      const version=j.meta?.upscale_result?.path||j.meta?.face_swap_result?.path||j.frame_storage_path;
-      const key=uid+':'+j.id+':'+version;
+      const finishedPhoto=j.meta?.source===sources.faceSwapPhoto&&j.status==='ready'&&!!j.result_storage_path;
+      const resource=finishedPhoto?'image-pipeline-result':'image-pipeline-preview';
+      const version=finishedPhoto?j.result_storage_path:j.meta?.upscale_result?.path||j.meta?.face_swap_result?.path||j.frame_storage_path;
+      const key=uid+':'+j.id+':'+resource+':'+version;
       try{
         let saved=previewCache.get(key);
         if(!saved||saved.expires<Date.now()){
-          const pending=cloudFetch('?resource=image-pipeline-preview&id='+encodeURIComponent(j.id));
+          const pending=cloudFetch('?resource='+resource+'&id='+encodeURIComponent(j.id));
           saved={pending,expires:Date.now()+15*60*1000};previewCache.set(key,saved);
         }
         const preview=await saved.pending;
         if(uid!==cloudSession?.user?.id||!target.isConnected)continue;
         let link=target.querySelector('a');if(!link){link=document.createElement('a');link.target='_blank';link.rel='noopener noreferrer';target.prepend(link);}
-        link.href=preview.url;link.title='Abrir imagem em tamanho original';link.setAttribute('aria-label','Abrir '+preview.label+' em tamanho original (nova aba)');
-        let img=link.querySelector('img');if(!img){img=document.createElement('img');img.alt='Prévia do processamento';img.loading='lazy';link.append(img);}
+        const previewLabel=preview.label||'Prévia';
+        link.href=preview.url;link.title='Abrir imagem em tamanho original';link.setAttribute('aria-label','Abrir '+previewLabel+' em tamanho original (nova aba)');
+        let img=link.querySelector('img');if(!img){img=document.createElement('img');img.alt=finishedPhoto?'Imagem final do Face Swap':'Prévia do processamento';img.loading='lazy';link.append(img);}
         img.onload=()=>target.querySelector('.pipeline-job-placeholder')?.remove();
         img.onerror=()=>{img.remove();const hint=target.querySelector('.pipeline-job-placeholder span');if(hint)hint.textContent='Prévia indisponível';};
         img.src=preview.url;
-        const tag=target.querySelector('.pipeline-preview-tag');if(tag)tag.textContent=preview.label+' · Ampliar ↗';
+        const tag=target.querySelector('.pipeline-preview-tag');if(tag)tag.textContent=previewLabel+' · Ampliar ↗';
       }catch{previewCache.delete(key);const hint=target.querySelector('.pipeline-job-placeholder span');if(hint)hint.textContent='Prévia indisponível';}
     }
   }
   function drawJobs(){
     const node=document.querySelector('#'+currentPage+' [data-pipeline-jobs]');if(!node)return;
-    const rank=j=>j.meta?.stage==='control_motion'&&(j.status==='cancelled'||j.production?.status==='cancelled')?4:j.status==='ready'||j.production?.status==='ready'?2:j.status==='failed'||j.production?.status==='failed'?3:queueState(j)?1:0;
+    const rank=j=>pipelineStatus(j)==='cancelled'&&j.meta?.stage==='control_motion'?4:pipelineStatus(j)==='ready'?2:pipelineStatus(j)==='failed'?3:queueState(j)?1:0;
     const stageRank=j=>({face_swap:0,upscale:1,control_motion:2}[j.meta?.stage]??3);
     const allRows=jobs.filter(j=>j.meta.source===sources[currentPage]);
     const visibleRows=(typeof panelVisibleRows==='function'?panelVisibleRows(currentPage,allRows):allRows).sort((a,b)=>rank(a)-rank(b)||(rank(a)===1?stageRank(a)-stageRank(b):0)||String(a.created_at||'').localeCompare(String(b.created_at||''))||a.id.localeCompare(b.id));
@@ -326,7 +348,7 @@
     if(dock?.dataset.selectedJob&&!visibleRows.some(j=>j.id===dock.dataset.selectedJob)){delete dock.dataset.selectedJob;delete dock.dataset.resultToken;dock.innerHTML='<p class="studio-empty">Selecione um resultado na lista.</p>';}
     const filter=viewFilters[currentPage]||'all',term=(searchTerms[currentPage]||'').trim().toLocaleLowerCase('pt-BR');
     const rows=visibleRows.filter(j=>(filter==='all'||filter==='active'&&rank(j)<2||filter==='ready'&&rank(j)===2||filter==='failed'&&rank(j)===3)&&(!term||String(j.original_file_name+' '+(j.meta?.character_name||'')).toLocaleLowerCase('pt-BR').includes(term)));
-    const signature=JSON.stringify([filter,term,typeof panelViews==='undefined'?null:panelViews[currentPage],rows.map(j=>[j.id,j.status,j.meta?.pipeline_status,j.meta?.face_swap_result?.path,j.meta?.upscale_result?.path,j.last_error,j.meta?.provider_queue_waiting,j.meta?.queue_reason,j.production?.meta?.provider_queue_waiting,j.production?.status,j.production?.progress])]);
+    const signature=JSON.stringify([filter,term,typeof panelViews==='undefined'?null:panelViews[currentPage],rows.map(j=>[j.id,j.status,j.meta?.pipeline_status,j.result_storage_path,j.meta?.face_swap_result?.path,j.meta?.upscale_result?.path,j.last_error,j.production?.last_error,j.meta?.provider_queue_waiting,j.meta?.queue_reason,j.production?.meta?.provider_queue_waiting,j.production?.status,j.production?.progress])]);
     if(node.dataset.signature===signature)return;node.dataset.signature=signature;
     const groups=['Em processamento','Na fila','Concluídos','Precisam de atenção','Cancelados'];
     const counts=groups.map((_,i)=>rows.filter(j=>rank(j)===i).length);
@@ -346,7 +368,7 @@
       const preparing=queued&&stage==='upscale'&&!j.runninghub_task_id&&!j.meta.provider_queue_waiting&&j.meta.queue_reason!=='provider_capacity';
       const title=cancelled?'Cancelado':ready?(j.meta.source==='face_swap_natural'?'Vídeo final pronto':'Imagem final pronta'):failed?'Falha em '+current:preparing?(v3Bypass?'Encaminhando ao GENJUTSU V3':'Preparando Upscale'):queued?'Na fila de '+current:current+' em processamento';
       const subtitle=cancelled?'Espera cancelada · vídeo original e imagem final preservados':ready?'Concluído · resultado disponível para visualizar e baixar':failed?'As etapas concluídas foram preservadas':preparing?(v3Bypass?'Foto do Face Swap pronta · Upscale dispensado.':'Imagem salva · encaminhamento automático ao Upscale.'):queued?(stage==='upscale'?(v3Bypass?'Face Swap salvo · aguardando envio direto ao GENJUTSU V3.':j.meta.source==='upscale_manual'?'Imagem enviada · aguardando sua vez no Upscale.':'Face Swap salvo · aguardando vaga confirmada no provedor.'):stage==='control_motion'?'Imagem final salva · aguardando na fila de '+workflowLabel(j)+'.':'Fila própria de Face Swap · inicia quando houver vaga na RunningHub.'):state.done+' de '+steps.length+' etapas concluídas · processamento automático';
-      const deletable=['ready','failed','cancelled'].includes(j.status)&&!j.meta.dispatch_uncertain;
+      const deletable=['ready','failed','cancelled'].includes(pipelineStatus(j))&&!j.meta.dispatch_uncertain;
       return heading+'<article class="card pipeline-job" style="--stages:'+steps.length+'">'+
         '<figure class="pipeline-job-preview" data-pipeline-preview="'+j.id+'"><div class="pipeline-job-placeholder"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m4 17 5-5 4 4 3-3 5 5"/><circle cx="15" cy="8" r="2"/></svg><span>Carregando prévia</span></div><figcaption class="pipeline-preview-tag">Prévia</figcaption></figure>'+
         '<div class="pipeline-job-info"><div class="pipeline-job-head"><span class="pipeline-job-number">'+(queued?'FILA '+String(queuePositions[stage]).padStart(2,'0'):'VÍDEO '+String(jobs.filter(x=>x.meta.source===sources[currentPage]).slice().sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''))||a.id.localeCompare(b.id)).findIndex(x=>x.id===j.id)+1).padStart(2,'0'))+'</span><strong class="pipeline-job-name" title="'+e(j.original_file_name)+'">'+e(j.original_file_name)+'</strong><span class="pipeline-job-badge '+(ready?'ready':failed?'failed':'')+'">'+(cancelled?'CANCELADO':ready?'CONCLUÍDO':failed?'ATENÇÃO':preparing?'PREPARANDO':queued?'NA FILA':'PROCESSANDO')+'</span></div>'+
@@ -354,7 +376,7 @@
          ((j.status==='running'&&j.started_at&&['face_swap','upscale'].includes(stage))?'<p class="pipeline-live-timer" role="timer" data-pipeline-started="'+e(j.started_at)+'">'+e(elapsedText(j.started_at))+'</p>':'')+
         '<div class="pipeline-stage-track" role="progressbar" aria-label="Etapas concluídas" aria-valuemin="0" aria-valuemax="'+steps.length+'" aria-valuenow="'+state.done+'" aria-valuetext="'+e(title)+'">'+steps.map(step=>'<span class="pipeline-stage-segment '+step.state+'"></span>').join('')+'</div>'+
         '<ol class="pipeline-step-list">'+steps.map((step,i)=>'<li class="pipeline-step '+step.state+'" '+(step.state==='active'?'aria-current="step"':'')+'><span class="pipeline-step-icon">'+(step.done?'✓':step.state==='failed'?'!':i+1)+'</span><span>'+step.name+'</span></li>').join('')+'</ol>'+
-        (j.last_error?'<p class="'+(failed?'pipeline-job-error':'pipeline-job-notice')+'">'+e(j.last_error)+'</p>':'')+
+        ((j.last_error||j.production?.last_error)?'<p class="'+(failed?'pipeline-job-error':'pipeline-job-notice')+'">'+e(j.last_error||j.production?.last_error)+'</p>':'')+
         '<div class="pipeline-job-actions">'+(j.meta.genjutsu_v3_job_id?'<button type="button" class="btn" data-open-v3>Abrir GENJUTSU V3</button>':'')+(j.meta.source==='face_swap_natural'?'<button type="button" class="btn" data-original="'+j.id+'">▷ Vídeo original</button>':'')+(j.meta.source==='face_swap_natural'&&(j.meta.upscale_result||j.meta.face_swap_result)?'<button type="button" class="btn" data-compare="'+j.id+'">Comparar imagem</button>':'')+(ready&&!j.meta.genjutsu_v3_job_id?'<button type="button" class="btn primary" data-open="'+j.id+'">Ver resultado</button><button type="button" class="btn" data-download="'+j.id+'">↓ Baixar</button>':'')+(ready&&!j.meta.genjutsu_v3_job_id&&j.meta.source==='face_swap_natural'?'<button type="button" class="btn" data-calendar="'+j.id+'">Adicionar ao calendário</button>':'')+(stage==='control_motion'&&j.status==='waiting'&&j.production?.status==='motion_waiting'?'<button type="button" class="btn" data-cancel="'+j.id+'">Cancelar espera</button>':'')+(retry&&!(stage==='control_motion'&&j.meta.genjutsu_v3_job_id)?'<button type="button" class="btn" data-retry="'+j.id+'">Tentar etapa novamente</button>':'')+'<button type="button" class="btn pipeline-delete" data-delete="'+j.id+'" '+(deletable?'':'disabled title="Disponível após o processamento"')+'>Excluir</button></div></div><div data-result="'+j.id+'"></div></article>';
     }).join(''):'<div class="card"><p class="muted">Envie um arquivo para acompanhar as etapas e a prévia aqui.</p></div>');
     fillJobPreviews(node,rows);
@@ -366,10 +388,10 @@
     if(root.dataset.pipelineMounted==='12'){drawJobs();refresh();return;}
     root.dataset.pipelineMounted='12';
     const photo=page==='faceSwapPhoto',natural=page==='faceSwap';
-    const tabs='<div class="studio-tabs" role="tablist" aria-label="Modo de produção">'+[['faceSwap','Produção automática'],['faceSwapPhoto','Apenas foto']].map(([id,label])=>'<button type="button" role="tab" aria-selected="'+(id===page)+'" class="btn '+(id===page?'primary':'')+'" data-mode="'+id+'">'+label+'</button>').join('')+'</div>';
+    const tabs='<nav class="studio-tabs" aria-label="Modo de produção">'+[['faceSwap','Produção automática'],['faceSwapPhoto','Apenas foto']].map(([id,label])=>'<button type="button" '+(id===page?'aria-current="page" ':'')+'class="btn '+(id===page?'primary':'')+'" data-mode="'+id+'">'+label+'</button>').join('')+'</nav>';
     const upload=(kind,title,help)=>'<div class="studio-form-inputs"><label class="studio-upload" '+(natural?'data-batch-drop':'')+'><input name="'+kind+'" type="file" accept="'+(natural?'video/*':'image/jpeg,image/png,image/webp')+'" '+(natural?'multiple':photo&&kind==='original'?'':'required')+'><span><b>'+title+'</b><small>'+help+'</small>'+(natural?'<small data-drop-hint hidden>Solte os vídeos aqui</small>':'')+'</span><span class="studio-upload-action">Escolher '+(natural?'vídeos':'foto')+'</span><div data-preview="'+kind+'"></div></label><button class="btn" type="button" data-remove="'+kind+'">Remover '+(kind==='reference'?'foto alvo':natural?'vídeos':'imagem')+'</button></div>';
     root.classList?.add('studio-page');
-    root.innerHTML='<div class="face-swap-shell">'+(window.CloudentPoints?.header()||'')+'<div class="studio-page-header"><div><span class="studio-eyebrow">FACE SWAP</span><h2>'+titles[page]+'</h2><p>'+(natural?'Envie seus vídeos e escolha uma ou mais modelos para cada arquivo.':photo?'Escolha a modelo e a foto alvo. Compare o original com a imagem final.':'Melhore a imagem e confira a diferença antes de baixar.')+'</p></div></div>'+tabs+'<div class="'+(natural?'':'studio-image-workspace')+'"><div class="card studio-input-card"><form data-pipeline-form><div class="studio-form-inputs">'+(photo?characterSelector(true)+'<div data-custom-model hidden>'+upload('original','Foto da sua modelo','JPG, PNG ou WebP · até 10 MB. Esta foto define a identidade.')+'</div>':upload('original',natural?'Adicionar vídeos':photo?'Foto da modelo':'Imagem para upscale',natural?'Selecione vários arquivos de uma vez.':photo?'Modelo fixada ou uma foto enviada por você.':'JPG, PNG ou WebP'))+(photo?upload('reference','Foto alvo','Envie apenas a foto de referência onde a personagem será aplicada.'):'')+'</div>'+(natural?'<div data-batch-list></div>':'')+'<div class="studio-submit-bar"><small '+(natural?'data-batch-count':'')+'>'+(natural?'0 vídeos selecionados':'O processamento continua no servidor.')+'</small><button class="btn primary" type="submit">'+(natural?'Iniciar produção':photo?'Gerar imagem':'Iniciar upscale')+'</button></div><p role="status" data-pipeline-status></p><p role="alert" data-pipeline-error></p></form></div>'+(natural?'':'<aside class="card studio-result-dock"><h3>Comparar resultado</h3><div data-studio-result><div class="studio-empty"><span>↔</span><b>Antes e depois, no mesmo lugar</b><p>Abra um resultado concluído abaixo para comparar arrastando a linha central.</p></div></div></aside>')+'</div><div class="studio-queue-head"><h3>'+(natural?'Fila de produção':'Resultados recentes')+'</h3><button class="btn" type="button" data-refresh>Atualizar</button></div><div class="studio-filters" aria-label="Filtrar resultados">'+[['all','Todos'],['active','Em produção'],['ready','Prontos'],['failed','Erro']].map(([key,label])=>'<button type="button" class="btn" data-filter="'+key+'" aria-pressed="'+((viewFilters[page]||'all')===key)+'">'+label+'</button>').join('')+'<input type="search" data-pipeline-search aria-label="Buscar por nome ou modelo" placeholder="Buscar vídeo ou modelo" value="'+e(searchTerms[page]||'')+'"></div><div class="'+(natural?'studio-queue-workspace':'')+'"><div class="face-swap-jobs" data-pipeline-jobs></div>'+(natural?'<aside class="card studio-result-dock"><h3>Resultado selecionado</h3><div data-studio-result><div class="studio-empty"><span>▷</span><b>Confira imagem ou vídeo</b><p>Selecione Comparar imagem ou Ver resultado em um dos vídeos da fila.</p></div></div></aside>':'')+'</div></div>';
+    root.innerHTML='<div class="face-swap-shell">'+(window.CloudentPoints?.header()||'')+'<div class="studio-page-header"><div><span class="studio-eyebrow">FACE SWAP</span><h2>'+titles[page]+'</h2><p>'+(natural?'Envie seus vídeos e escolha uma ou mais modelos para cada arquivo.':photo?'Escolha a modelo e a foto alvo. Compare o original com a imagem final.':'Melhore a imagem e confira a diferença antes de baixar.')+'</p></div></div>'+tabs+'<div class="'+(natural?'':'studio-image-workspace')+'"><div class="card studio-input-card"><form data-pipeline-form><div class="studio-form-inputs">'+(photo?characterSelector(true)+'<div data-custom-model hidden>'+upload('original','Foto da sua modelo','JPG, PNG ou WebP · até 10 MB. Esta foto define a identidade.')+'</div>':upload('original',natural?'Adicionar vídeos':photo?'Foto da modelo':'Imagem para upscale',natural?'Selecione vários arquivos de uma vez.':photo?'Modelo fixada ou uma foto enviada por você.':'JPG, PNG ou WebP'))+(photo?upload('reference','Foto alvo','Envie apenas a foto de referência onde a personagem será aplicada.'):'')+'</div>'+(natural?'<div data-batch-list></div>':'')+'<div class="studio-submit-bar"><small '+(natural?'data-batch-count':'')+'>'+(natural?'0 vídeos selecionados':'A tarefa roda no servidor. Volte a esta aba para carregar o resultado.')+'</small><button class="btn primary" type="submit">'+(natural?'Iniciar produção':photo?'Gerar imagem':'Iniciar upscale')+'</button></div><p role="status" data-pipeline-status></p><p role="alert" data-pipeline-error></p></form></div>'+(natural?'':'<aside class="card studio-result-dock"><h3>Comparar resultado</h3><div data-studio-result><div class="studio-empty"><span>↔</span><b>Antes e depois, no mesmo lugar</b><p>Abra um resultado concluído abaixo para comparar arrastando a linha central.</p></div></div></aside>')+'</div><div class="studio-queue-head"><h3>'+(natural?'Fila de produção':'Resultados recentes')+'</h3><button class="btn" type="button" data-refresh>Atualizar</button></div><div class="studio-filters" aria-label="Filtrar resultados">'+[['all','Todos'],['active','Em produção'],['ready','Prontos'],['failed','Erro']].map(([key,label])=>'<button type="button" class="btn" data-filter="'+key+'" aria-pressed="'+((viewFilters[page]||'all')===key)+'">'+label+'</button>').join('')+'<input type="search" data-pipeline-search aria-label="Buscar por nome ou modelo" placeholder="Buscar vídeo ou modelo" value="'+e(searchTerms[page]||'')+'"></div><div class="'+(natural?'studio-queue-workspace':'')+'"><div class="face-swap-jobs" data-pipeline-jobs></div>'+(natural?'<aside class="card studio-result-dock"><h3>Resultado selecionado</h3><div data-studio-result><div class="studio-empty"><span>▷</span><b>Confira imagem ou vídeo</b><p>Selecione Comparar imagem ou Ver resultado em um dos vídeos da fila.</p></div></div></aside>':'')+'</div></div>';
     if(natural)bindDesktopDrop(root);
     root.oninput=evt=>{if(evt.target.hasAttribute('data-pipeline-search')){searchTerms[page]=evt.target.value;drawJobs();}};
     root.onchange=evt=>{
@@ -423,7 +445,16 @@
           b.disabled=true;await request('image-pipeline-cancel',{id:b.dataset.cancel},'PATCH');await refresh();
         }
         if(b.dataset.retry){b.disabled=true;await request('image-pipeline-retry',{id:b.dataset.retry},'PATCH');await refresh();}
-        if(b.dataset.delete){b.disabled=true;await request('image-pipeline-job',{id:b.dataset.delete},'DELETE');await refresh();}
+        if(b.dataset.delete){
+          b.disabled=true;
+          const id=b.dataset.delete,uid=owner;
+          await request('image-pipeline-job',{id},'DELETE');
+          if(uid!==cloudSession?.user?.id)return;
+          generation++;
+          jobs=jobs.filter(job=>job.id!==id);
+          drawJobs();
+          await refresh();
+        }
         if(b.dataset.calendar){await loadProductionData();await openProductionScheduleModal(b.dataset.calendar,1);}
       }catch(err){root.querySelector('[data-pipeline-error]').textContent=err.message;}finally{if(b.isConnected){b.disabled=false;b.removeAttribute('aria-busy');}}
     };
@@ -440,6 +471,7 @@
     try{
       const submitOwner=owner,photo=page==='faceSwapPhoto';const d=drafts[page];if(photo){if(!photoCharacters.some(c=>c.id===d?.character))throw new Error('Escolha uma folha salva ou Modelo personalizada.');if(d.character==='custom'&&!d.original)throw new Error('Selecione a foto da sua modelo.');if(!d.reference)throw new Error('Selecione a foto alvo de referência.');}else if(!d?.original)throw new Error('Selecione o arquivo de entrada.');
       if(page==='faceSwap'&&!(d.characters||[]).length)throw new Error('Escolha pelo menos uma modelo.');
+      if(photo&&d.character!=='custom'&&photoOptionsRequest)await photoOptionsRequest;
       let reference=d.reference;
       if(page==='faceSwap'){status.textContent='Extraindo primeiro frame…';reference=new File([await extractFirstFrameBlob(d.urls.original)],'primeiro-frame.jpg',{type:'image/jpeg'});}
       const describe=f=>({name:f.name,size:f.size,type:f.type});
@@ -452,12 +484,12 @@
         if(submitOwner!==cloudSession?.user?.id)throw new Error('Sessão alterada; selecione os arquivos novamente.');
         const jobId=character?(d.variantIds[character.id]||(d.variantIds[character.id]=crypto.randomUUID())):d.id;
         status.textContent='Enviando '+(character?.name||'arquivos')+' · '+(completed+1)+' de '+selected.length+'…';
-        const ticket=await request('image-pipeline-ticket',{source:sources[page],job_id:jobId,character_id:character?.id,original:photo&&d.character!=='custom'?null:describe(d.original),reference:reference?describe(reference):null});
+        const ticket=await request('image-pipeline-ticket',{source:sources[page],job_id:jobId,character_id:character?.id,...(photo&&pinnedPhotoIds.get(character?.id)?{photo_id:pinnedPhotoIds.get(character.id)}:{}),original:photo&&d.character!=='custom'?null:describe(d.original),reference:reference?describe(reference):null});
         if(!ticket.registered){
           if(!ticket.model_selected)await uploadFaceSwapPart(ticket.original,d.original,()=>{});
           if(!ticket.same_input)await uploadFaceSwapPart(ticket.reference,reference,()=>{});
           if(submitOwner!==cloudSession?.user?.id)throw new Error('Sessão alterada durante o envio.');
-          await request('image-pipeline-complete',{job_id:ticket.job_id});
+          await request('image-pipeline-complete',{job_id:ticket.job_id,...(photo?{source:sources[page]}:{})});
         }
         completed++;
       }
@@ -468,7 +500,7 @@
         Object.values(d.urls).forEach(url=>URL.revokeObjectURL(url));delete drafts[page];form.reset();root.querySelectorAll('[data-preview]').forEach(p=>p.replaceChildren());if(page==='faceSwap')root.querySelector('[data-character-count]').textContent='Escolha pelo menos uma modelo.';
       }
       await refresh();
-    }catch(err){error.textContent=err.message;status.textContent='Envio interrompido. Os vídeos já confirmados continuam na fila; tente novamente para concluir os restantes.';refresh();}
+    }catch(err){error.textContent=err.message;status.textContent=page==='faceSwapPhoto'?'Envio da foto interrompido.':'Envio interrompido. Os vídeos já confirmados continuam na fila; tente novamente para concluir os restantes.';refresh();}
     finally{busy.delete(page);form.querySelectorAll('input,select,button').forEach(x=>x.disabled=false);if(page==='faceSwapPhoto')photoSelection(root,drafts[page]);form.querySelector('button[type=submit]')?.removeAttribute?.('aria-busy');}
   }
   document.addEventListener?.('visibilitychange',()=>{if(!document.hidden&&cloudSession&&sources[currentPage]){resetOwner();refresh();}});

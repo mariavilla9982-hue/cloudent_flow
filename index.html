@@ -537,7 +537,7 @@ button:disabled,.btn:disabled{
 .live-worker-pill{display:flex;align-items:center;gap:7px;border:1px solid #20342a;background:#0e1512;color:#9fd1b0;border-radius:999px;padding:7px 10px;font-size:9px;font-weight:900;cursor:pointer;transition:.2s}.live-worker-pill:hover{transform:translateY(-1px);border-color:#315240}.live-worker-pill.working{color:#c8ffd9;border-color:#315f43;background:#101b15}.live-worker-pill.offline{color:#d2b96f;background:#18150d;border-color:#3b311a}.live-pulse{width:7px;height:7px;border-radius:50%;background:#4dd48b;animation:livePulse 1.8s ease-in-out infinite}.live-worker-pill.offline .live-pulse{background:#d4b655;animation:none}
 .top-icon-btn{position:relative;width:34px;height:34px;border:1px solid #2a2a2a;border-radius:9px;background:#131313;color:#9ba3b2;display:grid;place-items:center;cursor:pointer}.top-icon-btn:hover{color:#fff;background:#1a1a1a;border-color:#3a3a3a}.command-trigger{grid-template-columns:auto auto;gap:2px;width:42px}.command-trigger small{font-size:7px;color:#5f6776}.notification-trigger i{position:absolute;right:-4px;top:-5px;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:#6c6c6c;color:#fff;font-size:7px;font-style:normal;display:grid;place-items:center;border:2px solid #090909}.notification-trigger i.hidden{display:none}
 .live-activity-card{margin-top:12px;padding:16px}.activity-timeline{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.activity-event{display:grid;grid-template-columns:9px 1fr;gap:8px;align-items:start;padding:9px;border:1px solid #202020;background:#0c0c0c;border-radius:9px}.activity-event-dot{width:7px;height:7px;border-radius:50%;background:#687181;margin-top:3px}.activity-event.publish .activity-event-dot{background:#4dd48b}.activity-event.metric .activity-event-dot{background:#a0a0a0}.activity-event.smart .activity-event-dot{background:#9d9d9d}.activity-event.warn .activity-event-dot{background:#e5b955}.activity-event.error .activity-event-dot{background:#ff6b72}.activity-event b,.activity-event small{display:block}.activity-event b{font-size:9px;line-height:1.25}.activity-event small{font-size:8px;color:#687180;margin-top:3px}
-#activityPanelHost{position:relative;z-index:200}#activityPanelHost.open{position:fixed;inset:0}.activity-drawer-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(3px)}.activity-drawer{position:absolute;right:0;top:0;bottom:0;width:min(410px,92vw);background:#0d0d0d;border-left:1px solid #2a2a2a;padding:18px;box-shadow:-20px 0 60px rgba(0,0,0,.38);animation:drawerIn .22s ease-out}@keyframes drawerIn{from{transform:translateX(24px);opacity:.4}to{transform:translateX(0);opacity:1}}.activity-drawer-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid #212121}.activity-drawer-head span{font-size:8px;color:#606878;letter-spacing:.12em;font-weight:900}.activity-drawer-head h3{margin:3px 0 0;font-size:15px}.activity-drawer-head button{border:0;background:#191919;color:#fff;width:30px;height:30px;border-radius:8px;font-size:18px}.activity-worker-summary{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}.activity-worker-summary>div{display:grid;grid-template-columns:9px 1fr;column-gap:7px;padding:9px;border:1px solid #222222;border-radius:8px;background:#111111}.activity-worker-summary b,.activity-worker-summary small{grid-column:2;display:block}.activity-worker-summary b{font-size:9px}.activity-worker-summary small{font-size:8px;color:#687180}.activity-drawer-list{display:grid;gap:6px;max-height:calc(100vh - 190px);overflow:auto;padding-right:3px}.drawer-refresh{width:100%;margin-top:10px}
+#activityPanelHost{position:relative;z-index:200}.activity-drawer{position:fixed;inset:0 0 0 auto;width:min(430px,94vw);height:100%;max-width:none;max-height:none;margin:0;padding:20px;background:#0d0d0d;color:#f2f2f2;border:0;border-left:1px solid #303030;overflow:auto}.activity-drawer::backdrop{background:rgba(0,0,0,.42)}.activity-drawer-status{margin:8px 0;color:#c1c4c9;font-size:12px}.activity-drawer-status:empty{display:none}.activity-drawer-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid #212121}.activity-drawer-head span{font-size:8px;color:#606878;letter-spacing:.12em;font-weight:900}.activity-drawer-head h3{margin:3px 0 0;font-size:15px}.activity-drawer-head button{border:0;background:#191919;color:#fff;width:30px;height:30px;border-radius:8px;font-size:18px}.activity-worker-summary{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}.activity-worker-summary>div{display:grid;grid-template-columns:9px 1fr;column-gap:7px;padding:9px;border:1px solid #222222;border-radius:8px;background:#111111}.activity-worker-summary b,.activity-worker-summary small{grid-column:2;display:block}.activity-worker-summary b{font-size:12px}.activity-worker-summary small{font-size:11px;color:#c1c4c9;line-height:1.45}.activity-drawer-list{display:grid;gap:6px;max-height:calc(100vh - 190px);overflow:auto;padding-right:3px}.drawer-refresh{width:100%;margin-top:10px}
 #commandPaletteHost{position:relative;z-index:300}.command-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.58);backdrop-filter:blur(5px)}.command-palette{position:fixed;top:14vh;left:50%;transform:translateX(-50%);width:min(580px,92vw);background:#101010;border:1px solid #313131;border-radius:14px;box-shadow:0 30px 90px rgba(0,0,0,.52);overflow:hidden;animation:commandIn .18s ease-out}@keyframes commandIn{from{opacity:0;transform:translate(-50%,-8px) scale(.985)}to{opacity:1;transform:translate(-50%,0) scale(1)}}.command-search-row{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:13px;border-bottom:1px solid #242424}.command-search-row input{border:0!important;box-shadow:none!important;background:transparent!important;font-size:13px;padding:5px}.command-search-row kbd{font-size:7px;border:1px solid #323232;border-radius:5px;padding:4px 5px;color:#6f7786;background:#151515}.command-results{padding:6px;max-height:390px;overflow:auto}.command-results button{width:100%;display:grid;grid-template-columns:28px 1fr auto;gap:9px;align-items:center;text-align:left;border:0;background:transparent;color:#dce0e7;padding:9px;border-radius:8px}.command-results button:hover{background:#1b1b1b}.command-results button>span{width:28px;height:28px;border-radius:7px;background:#191919;color:#888888;display:grid;place-items:center}.command-results b,.command-results small{display:block}.command-results b{font-size:10px}.command-results small{font-size:8px;color:#67707f;margin-top:2px}.command-results em{font-style:normal;color:#5d5d5d}.command-empty{padding:22px;color:#687180;text-align:center;font-size:10px}
 .booting .page:not(.hidden) .ui3-kpi,.booting .page:not(.hidden) .card{position:relative;overflow:hidden}.booting .page:not(.hidden) .ui3-kpi:after,.booting .page:not(.hidden) .card:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.025),transparent);background-size:220% 100%;animation:shimmer 1.3s linear infinite;pointer-events:none}
 @media(max-width:1000px){.activity-timeline{grid-template-columns:1fr 1fr}.live-worker-pill{display:none}}@media(max-width:650px){.activity-timeline{grid-template-columns:1fr}.command-trigger{display:none}.top-actions{gap:5px}}
@@ -4132,6 +4132,8 @@ body.trial-modal-open{overflow:hidden!important}
 .calendar-account-chip:hover{border-color:#464646;background:#151515;color:#fff;transform:translateY(-1px)}
 .calendar-account-chip.active{border-color:#ededed;background:#f2f2f2;color:#090909;box-shadow:0 8px 26px rgba(0,0,0,.26)}
 .calendar-account-chip img,.calendar-account-avatar{width:31px;height:31px;border-radius:50%;object-fit:cover;background:#1d1d1d;border:1px solid #343434;display:grid;place-items:center;font-size:12px;font-weight:950}
+.calendar-account-photo{position:relative;display:block;flex:0 0 auto}
+.calendar-account-photo img{position:absolute;inset:0}
 .calendar-account-chip.active img,.calendar-account-chip.active .calendar-account-avatar{border-color:#cfcfcf;background:#dedede;color:#111}
 .calendar-account-chip div{display:grid;line-height:1.1;text-align:left}
 .calendar-account-chip b{font-size:12px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4286,8 +4288,8 @@ body.trial-modal-open{overflow:hidden!important}
 @media(max-width:640px){#xStudio .x-studio{padding-top:4px}#xStudio .x-brand{font-size:35px}#xStudio .x-heading h2{font-size:23px}#xStudio .x-heading p{font-size:11px}#xStudio .x-header-actions{width:100%;margin:0;gap:8px;flex-wrap:wrap}#xStudio .x-account-chip{flex:1;min-width:120px;padding:8px 11px}#xStudio .x-header-actions>.x-primary-btn{padding:10px 12px}#xStudio .x-studio-tabs{gap:19px;margin-bottom:14px}#xStudio .x-studio-tabs button{font-size:12px}#xStudio .x-summary{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}#xStudio .x-summary>div{padding:13px}#xStudio .x-summary>div:last-child{grid-column:1/-1}#xStudio .x-summary small{font-size:10px}#xStudio .x-summary b{font-size:22px}#xStudio .x-summary .x-next-label{font-size:15px}#xStudio .x-date-controls{flex-wrap:wrap}#xStudio .x-date-controls h3{font-size:11px}#xStudio .x-calendar-toolbar{padding:12px;gap:11px}#xStudio .x-calendar-controls{justify-content:space-between;width:100%}#xStudio .x-queue-date{display:none}#xStudio .x-list-panel,#xStudio .x-settings-panel{padding:16px}#xStudio .x-detail-panel{padding:16px}#xStudio .x-calendar-grid{grid-template-columns:repeat(7,142px);min-width:994px}}
 
 </style>
-<style>.x-only .top-search-trigger,.x-only .top-actions,.x-only .mobile-appbar-actions,.x-only .sidebar-foot{display:none!important}.x-account-select{background:#111;color:#fff;border:1px solid #444;border-radius:8px;padding:9px;max-width:220px;font-size:12px}.x-batch-row{padding:12px 0;border-bottom:1px solid #333;display:grid;gap:7px}.x-targets{display:flex;gap:10px;flex-wrap:wrap;font-size:12px}.x-targets label{display:flex;align-items:center;gap:5px}.x-targets input{width:auto}.x-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.x-metric-grid div{padding:14px;border:1px solid #333;border-radius:8px}@media(max-width:700px){.x-header-actions{flex-wrap:wrap}.x-account-select{max-width:100%}}.x-selected-media-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}.x-selected-media-actions label{display:inline-flex;align-items:center;cursor:pointer}.x-selected-media-actions input[type=file]{display:none}.x-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}.x-gallery-grid .x-batch-row{min-width:0;overflow-wrap:anywhere}</style><link rel="stylesheet" href="/production-studio.css?v=15">
-<link rel="stylesheet" href="/genjutsu-v3.css?v=8">
+<style>.x-only .top-search-trigger,.x-only .top-actions,.x-only .mobile-appbar-actions,.x-only .sidebar-foot{display:none!important}.x-account-select{background:#111;color:#fff;border:1px solid #444;border-radius:8px;padding:9px;max-width:220px;font-size:12px}.x-batch-row{padding:12px 0;border-bottom:1px solid #333;display:grid;gap:7px}.x-targets{display:flex;gap:10px;flex-wrap:wrap;font-size:12px}.x-targets label{display:flex;align-items:center;gap:5px}.x-targets input{width:auto}.x-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.x-metric-grid div{padding:14px;border:1px solid #333;border-radius:8px}@media(max-width:700px){.x-header-actions{flex-wrap:wrap}.x-account-select{max-width:100%}}.x-selected-media-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}.x-selected-media-actions label{display:inline-flex;align-items:center;cursor:pointer}.x-selected-media-actions input[type=file]{display:none}.x-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}.x-gallery-grid .x-batch-row{min-width:0;overflow-wrap:anywhere}</style><link rel="stylesheet" href="/production-studio.css?v=16">
+<link rel="stylesheet" href="/genjutsu-v3.css?v=11">
 <style>
 .scale-accounts-list{display:grid;gap:10px;margin-top:16px}
 .scale-account-main{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -4382,7 +4384,7 @@ body.trial-modal-open{overflow:hidden!important}
           <button id="loginSubmitBtn" class="login-submit" type="submit">Entrar no CloudentFlow</button>
           <a href="/recuperar-acesso.html" style="color:inherit;text-align:center">Recuperar acesso / definir senha</a>
         </div>
-        <div class="login-meta"><span><i></i> Supabase Auth</span><span>Sessão renovada automaticamente</span></div>
+        <div class="login-meta"><span><i></i> Autenticação protegida</span><span>Sessão renovada automaticamente</span></div>
         <div class="login-mini"><b>Acesso restrito.</b> Esta tela usa a autenticação que já existe no CloudentFlow; publicação, filas e dados permanecem no backend atual.</div>
       </form>
     </section>
@@ -4439,7 +4441,7 @@ body.trial-modal-open{overflow:hidden!important}
     </button>
     <div class="top-actions">
       <button class="live-worker-pill" id="liveWorkerPill" onclick="setSettingsTab('automation');showPage('settings')" title="Status da automação"><span class="live-pulse"></span><span id="liveWorkerText">Sincronizando…</span></button>
-      <button class="top-icon-btn notification-trigger" onclick="toggleActivityPanel()" title="Atividade"><span>◔</span><i id="notificationCount" class="hidden">0</i></button>
+      <button class="top-icon-btn notification-trigger" onclick="toggleActivityPanel()" title="Atividade" aria-label="Atividade"><span>◔</span><i id="notificationCount" class="hidden">0</i></button>
       <button class="btn primary" id="newVideoBtn">＋ Agendar vídeo</button>
     </div>
   </div>
@@ -4497,6 +4499,7 @@ const navItems=[
 let SUPABASE_URL=window.CloudentConfig?.supabaseUrl||"";
 let SUPABASE_KEY=window.CloudentConfig?.publishableKey||"";
 let EDGE_URL=SUPABASE_URL+"/functions/v1/cloudent-api";
+let NEON_BACKEND=false, NEON_CORE_URL="/api/auth-recovery?action=core";
 let IG_CONNECT_URL=SUPABASE_URL+"/functions/v1/instagram-connect";
 let IG_METRICS_URL=SUPABASE_URL+"/functions/v1/instagram-metrics-today";
 let IG_STATUS_URL=SUPABASE_URL+"/functions/v1/instagram-status";
@@ -4514,11 +4517,21 @@ async function loadCloudConfig(){
       script?.addEventListener("load",loaded,{once:true});
       script?.addEventListener("error",failed,{once:true});
       if(!script)failed();
+      if(script?.dataset?.loaded==="true"||window.CloudentConfig)finish();
     });
   }
-  const config=window.CloudentConfig;
-  if(!config?.supabaseUrl||!config.publishableKey)throw new Error("Configuração de acesso indisponível. Atualize a página.");
-  SUPABASE_URL=config.supabaseUrl;SUPABASE_KEY=config.publishableKey;
+  const config=window.CloudentConfig||{};
+  NEON_BACKEND=config.backend==="neon";
+  NEON_CORE_URL=String(config.coreApiUrl||"/api/cloudent-core");
+  SUPABASE_URL=String(config.supabaseUrl||"").replace(/\/$/,"");
+  SUPABASE_KEY=String(config.publishableKey||"");
+  if(NEON_BACKEND){
+    if(!config.neonAuthUrl||config.databaseConfigured!==true)
+      throw new Error("O acesso Neon ainda não está completo no servidor.");
+    EDGE_URL="";
+    return;
+  }
+  if(!SUPABASE_URL||!SUPABASE_KEY)throw new Error("Configuração de acesso indisponível. Atualize a página.");
   EDGE_URL=SUPABASE_URL+"/functions/v1/cloudent-api";
   IG_CONNECT_URL=SUPABASE_URL+"/functions/v1/instagram-connect";
   IG_METRICS_URL=SUPABASE_URL+"/functions/v1/instagram-metrics-today";
@@ -4554,6 +4567,8 @@ let productionDraft={video:null,frame:null,videoUrl:null,frameUrl:null};
 // UI-only selection state. Never touches jobs until the user explicitly confirms deletion.
 let productionSelectedJobs=new Set();
 const calendarPreviewCache=new Map();
+const calendarFrameCache=new Map();
+let calendarFrameQueue=Promise.resolve();
 const trialPreviewCache=new Map();
 const thumbnailUrlCache=new Map();
 const productionThumbUrlCache=new Map();
@@ -4661,14 +4676,7 @@ function toggleLoginPassword(){
   if(!input)return;
   input.type=input.type==="password"?"text":"password";
 }
-async function authRequest(path,options={}){
-  if(!SUPABASE_URL||!SUPABASE_KEY)throw new Error("Configuração de acesso indisponível. Tente novamente em instantes.");
-  const headers={"apikey":SUPABASE_KEY,"Content-Type":"application/json",...(options.headers||{})};
-  const res=await fetch(SUPABASE_URL+"/auth/v1"+path,{...options,headers,signal:AbortSignal.timeout(15000)});
-  let data=null;try{data=await res.json()}catch{}
-  if(!res.ok)throw new Error(data?.msg||data?.message||data?.error_description||data?.error||("Erro "+res.status));
-  return data;
-}
+
 function persistCloudSession(session){
   if(cloudSession?.user?.id!==session?.user?.id){cloudAccess=null;resetCalendarData()}
   cloudSession=session||null;
@@ -4676,15 +4684,13 @@ function persistCloudSession(session){
   else localStorage.removeItem(SESSION_KEY);
 }
 async function refreshCloudSession(){
-  if(!cloudSession?.refresh_token)return false;
+  if(!cloudSession?.access_token){persistCloudSession(null);return false}
   try{
-    const r=await authRequest("/token?grant_type=refresh_token",{
-      method:"POST",body:JSON.stringify({refresh_token:cloudSession.refresh_token})
-    });
-    persistCloudSession(r);
-    await authRecoveryRequest("session",{},r.access_token);
+    const r=await authRecoveryRequest("session",{},cloudSession.access_token);
+    if(r.session?.access_token)persistCloudSession(r.session);
+    cloudAccess=r;
     return true;
-  }catch(e){persistCloudSession(null);return false}
+  }catch{persistCloudSession(null);return false}
 }
 function withTimeout(promise,ms,label="operação"){
   return Promise.race([
@@ -4729,7 +4735,14 @@ async function initCloud(verifiedLogin=null){
   if(!cloudSession){location.replace("/api/auth-recovery?action=form");return;}
   try{
     const claims=JSON.parse(atob(String(cloudSession.access_token||"").split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
-    if(claims.iss!==SUPABASE_URL+"/auth/v1")throw new Error("wrong_project");
+    const neonAuthUrl=String(typeof window!=="undefined"?window.CloudentConfig?.neonAuthUrl||"":"");
+    const neonIssuerOrigin=neonAuthUrl?new URL(neonAuthUrl).origin:"";
+    let claimIssuerOrigin="";
+    try{claimIssuerOrigin=new URL(String(claims.iss||"")).origin}catch{}
+    const validIssuer=typeof NEON_BACKEND!=="undefined"&&NEON_BACKEND
+      ?!!neonIssuerOrigin&&claimIssuerOrigin===neonIssuerOrigin
+      :claims.iss===SUPABASE_URL+"/auth/v1";
+    if(!validIssuer)throw new Error("wrong_project");
   }catch{persistCloudSession(null);return;}
 
   if(cloudSession?.expires_at && cloudSession.expires_at*1000<Date.now()+60000){
@@ -4755,6 +4768,7 @@ async function initCloud(verifiedLogin=null){
       &&verifiedLogin.ok===true&&["admin","x_user"].includes(verifiedLogin.role)&&verifiedLogin.workspace_id
       ?{ok:true,user_id:cloudSession.user?.id,role:verifiedLogin.role,workspace_id:verifiedLogin.workspace_id}
       :await authRecoveryRequest("session",{},cloudSession.access_token);
+    if(cloudAccess?.session?.access_token&&cloudAccess.session.access_token!==cloudSession.access_token)persistCloudSession(cloudAccess.session);
   }
   catch(error){
     if([401,403].includes(error.status))persistCloudSession(null);
@@ -4777,8 +4791,30 @@ async function initCloud(verifiedLogin=null){
   }
   const initialRoute=({"/x-studio":"xStudio","/calendar":"calendar","/production":"production","/face-swap":"faceSwap","/settings":"settings","/dashboard":"dashboard","/metrics":"metrics"})[location.pathname];
   if(initialRoute&&canAccessPage(initialRoute))currentPage=initialRoute;
-  await withTimeout(testBackend(),12000,"conexão com servidor").catch(()=>{backendOnline=false});
+  else if(NEON_BACKEND)currentPage="calendar";
+  await withTimeout(testBackend(),10000,"conexão com servidor").catch(()=>{backendOnline=false});
   if(!backendOnline)return;
+
+  if(NEON_BACKEND){
+    const neonInitialPage=currentPage;
+    // The calendar is backed by schedules in Neon and must not wait for
+    // connected-account discovery. Account metadata is loaded only when needed.
+    await Promise.allSettled([
+      withTimeout(syncFromBackend(),9000,"Agenda Neon")
+    ]);
+    nav();
+    showPage(neonInitialPage);
+    // Hydrate account labels/status in the background; failure must never
+    // block or erase the schedule list already loaded from Neon.
+    void loadPlatformAccounts().then(async loaded=>{
+      if(!loaded||!cloudSession)return;
+      try{
+        await syncFromBackend(calendarAllQueueRows||null);
+        if(currentPage==="calendar")calendarPage();
+      }catch(error){console.warn("Account metadata hydration skipped:",error?.message||error);}
+    });
+    return;
+  }
 
   await withTimeout(loadPlatformAccounts(),4500,"contas").catch(error=>console.warn("Accounts unavailable during boot:",error));
   await Promise.allSettled([
@@ -4808,11 +4844,24 @@ async function loadDeferredCloudData(){
 }
 async function cloudFetch(path="",options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
-  const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
-  const res=await fetch(EDGE_URL+path,{...options,headers});
+  const headers={...(options.headers||{})};
+  let endpoint;
+  if(NEON_BACKEND){
+    const rawPath=String(path||"");
+    const params=new URLSearchParams(rawPath.startsWith("?")?rawPath.slice(1):rawPath);
+    const operation=params.get("action");
+    if(operation){params.delete("action");params.set("core_action",operation);}
+    endpoint=NEON_CORE_URL+(params.toString()?"&"+params.toString():"");
+    headers.Authorization="Bearer "+cloudSession.access_token;
+  }else{
+    endpoint=EDGE_URL+path;
+    headers.Authorization="Bearer "+cloudSession.access_token;
+    headers.apikey=SUPABASE_KEY;
+  }
+  const res=await fetch(endpoint,{...options,headers,credentials:"same-origin",cache:"no-store"});
   if(res.status===401&&retry&&await refreshCloudSession())return cloudFetch(path,options,false);
   let data=null;try{data=await res.json()}catch{}
-  if(!res.ok)throw new Error(responseErrorMessage(data,res.status));
+  if(!res.ok)throw Object.assign(new Error(responseErrorMessage(data,res.status)),{status:res.status});
   return data;
 }
 async function loadStorageBackendStatus(){
@@ -4862,6 +4911,21 @@ async function saveR2Config(button=null){
 
 async function edgeFetch(fullUrl,options={},retry=true){
   if(!cloudSession) throw new Error("Faça login no CloudentFlow primeiro.");
+  if(NEON_BACKEND){
+    const parsed=new URL(String(fullUrl),window.location.origin);
+    const route=parsed.pathname.split("/").filter(Boolean).pop();
+    const resources={
+      "instagram-metrics-today":"instagram-metrics",
+      "instagram-followers-status":"instagram-followers-status",
+      "instagram-status":"instagram-status",
+      "cloudent-points":"runninghub-points"
+    };
+    const resource=resources[route];
+    if(!resource)throw new Error("Este serviço ainda não foi migrado para o Neon: "+String(route||"rota desconhecida"));
+    const params=new URLSearchParams(parsed.search);
+    params.set("resource",resource);
+    return cloudFetch("?"+params.toString(),options,retry);
+  }
   const headers={...(options.headers||{}),Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
   const res=await fetch(fullUrl,{...options,headers});
   if(res.status===401&&retry&&await refreshCloudSession())return edgeFetch(fullUrl,options,false);
@@ -4876,6 +4940,7 @@ async function edgeFetch(fullUrl,options={},retry=true){
   return data;
 }
 async function loadAutomationStatus(full=false){
+  if(NEON_BACKEND)return loadNeonActivityStatus();
   if(!cloudSession){automationWorkerStatus=null;automationData=null;return}
   try{
     automationData=await cloudFetch("?resource=automation"+(full?"":"&compact=1"));
@@ -5244,10 +5309,12 @@ async function loadInstagramMetricsStored(){
   }catch(e){if(version===metricsLoadVersion&&uid===cloudSession?.user?.id){metricsDataError=e.message;console.warn("Stored Instagram metrics unavailable:",e)}}
 }
 
+let dashboardLastLiveRequestAt=0;
 async function syncDashboardLiveMetrics(force=false){
   if(!cloudSession||!instagramIntegration?.enabled||dashboardLiveSyncInFlight)return;
   const now=Date.now();
-  if(!force&&now-dashboardLiveUpdatedAt<55000)return;
+  if(!force&&now-dashboardLastLiveRequestAt<55000)return;
+  dashboardLastLiveRequestAt=now;
   dashboardLiveSyncInFlight=true;
   const account=metricsAccountId;
   try{
@@ -5256,7 +5323,7 @@ async function syncDashboardLiveMetrics(force=false){
     const stored=await edgeFetch(IG_METRICS_URL+"?timezone=America/Sao_Paulo&days=120"+metricsAccountQuery(),{method:"GET"});
     if(account!==metricsAccountId)return;
     liveInstagramMetrics=stored.media||[];metricsLastCollectedAt=stored.last_collected_at||null;
-    dashboardLiveUpdatedAt=Date.now();
+    dashboardLiveUpdatedAt=Date.parse(stored.last_collected_at||"")||0;
   }catch(e){
     console.warn("Live dashboard metrics unavailable:",e);
     // Mesmo se a Meta falhar, tenta ao menos buscar o último snapshot salvo.
@@ -5316,14 +5383,35 @@ async function connectInstagram(platformAccountId=null,motherId=null,returnPage=
   const btn=$("#connectInstagramBtn");
   if(btn){btn.disabled=true;btn.textContent="Abrindo Instagram…"}
   try{
-    const r=await edgeFetch(SUPABASE_URL+"/functions/v1/instagram-oauth",{
-      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({platform_account_id:platformAccountId,mother_id:motherId,return_page:returnPage})
-    });
+    let r;
+    if(NEON_BACKEND){
+      const response=await fetch("/api/auth-recovery?action=instagram-oauth-start",{
+        method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({platform_account_id:platformAccountId,mother_id:motherId,return_page:returnPage})
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||!data.ok)throw new Error(data.error||"instagram_oauth_unavailable");
+      r=data;
+    }else{
+      r=await edgeFetch(SUPABASE_URL+"/functions/v1/instagram-oauth",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({platform_account_id:platformAccountId,mother_id:motherId,return_page:returnPage})
+      });
+    }
     const authUrl=new URL(r?.url||"");
     if(authUrl.origin!=="https://www.instagram.com"||authUrl.pathname!=="/oauth/authorize")throw new Error("O servidor retornou um endereço de login inválido.");
     window.location.assign(authUrl.toString());
   }catch(e){
-    toast("Falha ao abrir o login do Instagram: "+friendlyCloudentError(e.message),"err");
+    const messages={
+      instagram_oauth_not_configured:"Cadastre o App ID e o App Secret da Meta em Configurações → Chaves de API.",
+      meta_unified_login_config_missing:"Cadastre também o Config ID do Login Unificado em Configurações → Chaves de API.",
+      instagram_oauth_credentials_missing:"O App ID ou App Secret não foi encontrado no cofre Neon.",
+      instagram_account_not_allowed:"Selecione Jujuh ou JapinhahBR para conectar.",
+      instagram_account_mapping_mismatch:"A conta selecionada não corresponde à conta configurada no CloudentFlow.",
+      instagram_oauth_origin_invalid:"O endereço atual do CloudentFlow ainda não está autorizado para o login Meta.",
+      origin_not_allowed:"A origem da solicitação não foi reconhecida. Atualize o CloudentFlow e tente novamente."
+    };
+    toast("Falha ao abrir o login do Instagram: "+(messages[e.message]||friendlyCloudentError(e.message)),"err");
     if(btn){btn.disabled=false;btn.textContent="Conectar Instagram"}
   }
 }
@@ -5346,6 +5434,12 @@ async function handleInstagramOAuthReturn(){
         invalid_state:"O login expirou. Abra a conexão novamente.",
         missing_code:"O Instagram não devolveu a autorização.",
         oauth_not_configured:"O aplicativo do Instagram ainda precisa ser configurado.",
+        instagram_oauth_not_configured:"O Meta App ID e App Secret ainda não foram encontrados no Neon.",
+        instagram_oauth_invalid_state:"A autorização expirou. Inicie a conexão novamente.",
+        meta_unified_login_config_missing:"Cadastre o Config ID do Login Unificado na tela de Chaves de API.",
+        meta_instagram_assets_unavailable:"A Meta não devolveu os ativos do Instagram. Confira as permissões da configuração.",
+        instagram_account_not_shared:"A Meta não compartilhou essa conta com o CloudentFlow. Selecione a conta no fluxo da Meta e autorize novamente.",
+        instagram_oauth_redirect_mismatch:"O endereço de retorno da Meta não corresponde ao CloudentFlow configurado.",
         forbidden:"Entre novamente no CloudentFlow com uma conta administradora.",
         meta_authorization_required:"A Meta não confirmou acesso ao perfil e à publicação. Autorize as permissões e confira o acesso do aplicativo ou o convite de testador.",
         meta_long_token_required:"A Meta não devolveu uma autorização de longa duração. Tente conectar novamente.",
@@ -5390,15 +5484,7 @@ async function testBackend(){
   try{await cloudFetch();backendOnline=true}catch(e){backendOnline=false}
 }
 async function signUpCloud(){
-  const email=$("#authEmail")?.value?.trim(),password=$("#authPassword")?.value||"";
-  if(!email||password.length<6){toast("Informe email e senha com pelo menos 6 caracteres.","warn");return}
-  try{
-    const r=await authRequest("/signup",{method:"POST",body:JSON.stringify({email,password})});
-    const session=r?.access_token?r:r?.session;
-    if(session?.access_token){
-      persistCloudSession(session);await testBackend();await syncFromBackend();await loadInstagramStatus();renderAll();
-    }else toast("Conta criada. Se a confirmação por email estiver ativa, confirme seu email e depois entre.","info");
-  }catch(e){toast(friendlyCloudentError(e.message),"err")}
+  toast("O cadastro legado foi desativado. Novos acessos precisam ser provisionados pelo administrador no Neon.","info");
 }
 async function authRecoveryRequest(action,body={},token=""){
   const controller=new AbortController();
@@ -5520,14 +5606,28 @@ function loadCalendarQueueRows(compact=false){
 }
 function calendarAccountId(a){return String(a?.id||a?.platform_account_id||"")}
 function calendarInstagramAccounts(){
-  return (platformAccounts||[]).filter(a=>String(a?.platform||"").toLowerCase()==="instagram"&&a?.enabled!==false);
+  const allowed=new Set(["jujuhmartinss","japinhahbr"]);
+  const loaded=(platformAccounts||[]).filter(a=>
+    String(a?.platform||"").toLowerCase()==="instagram"&&
+    allowed.has(String(a?.account_label||a?.username||"").replace(/^@/,"").toLowerCase())
+  );
+  if(typeof NEON_BACKEND==="undefined"||!NEON_BACKEND)return loaded;
+  // Stable Neon account IDs let the calendar render and retain schedules even
+  // while Meta accounts are disconnected or account discovery is unavailable.
+  const prepared=[
+    {id:"c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a",platform:"instagram",account_label:"jujuhmartinss",enabled:false,config:{username:"jujuhmartinss",status:"reconnect_required"}},
+    {id:"baab42af-479d-4501-88d6-598be5c4e768",platform:"instagram",account_label:"japinhahbr",enabled:false,config:{username:"japinhahbr",status:"reconnect_required"}}
+  ];
+  const byId=new Map(loaded.map(a=>[calendarAccountId(a),a]));
+  for(const account of prepared)if(!byId.has(account.id))byId.set(account.id,account);
+  return [...byId.values()];
 }
 function calendarEnsureAccount(){
   const accounts=calendarInstagramAccounts();
-  if(!accounts.some(a=>calendarAccountId(a)===String(calendarActiveAccountId||""))){
-    if(calendarActiveAccountId){calendarActiveAccountId="";localStorage.setItem(CALENDAR_ACCOUNT_KEY,"");}
-    return "";
-  }
+  if(!accounts.length)return "";
+  if(accounts.some(a=>calendarAccountId(a)===String(calendarActiveAccountId||"")))return calendarActiveAccountId;
+  calendarActiveAccountId=calendarAccountId(accounts[0]);
+  localStorage.setItem(CALENDAR_ACCOUNT_KEY,calendarActiveAccountId);
   return calendarActiveAccountId;
 }
 // Locked account calendars use the same policy returned by the server/database.
@@ -5590,6 +5690,7 @@ function calendarAccountCapacity(accountId,dates=weekDates(),queueRows=null){
   });
 }
 function calendarReconnectButton(){
+  if(NEON_BACKEND)return "";
   const id=calendarEnsureAccount();
   const account=calendarInstagramAccounts().find(a=>calendarAccountId(a)===id);
   if(!account)return "";
@@ -5598,6 +5699,7 @@ function calendarReconnectButton(){
   return '<button type="button" class="btn" '+(calendarAccountSwitching?'disabled ':'')+'onclick="'+esc(action)+'" title="Renovar a autorização de @'+esc(label)+'">↻ Reconectar conta</button>';
 }
 function calendarSahryReconnect(){
+  if(NEON_BACKEND)return "";
   const account=(platformAccounts||[]).find(a=>a.platform==="instagram"&&a.enabled===false&&String(a.account_label||"").toLowerCase().replace(/^@/,"")==="sahryjapah");
   if(!account)return "";
   const action="connectInstagram("+JSON.stringify(calendarAccountId(account))+",null,\"calendar\")";
@@ -5609,11 +5711,13 @@ function calendarAccountSwitcher(context="calendar"){
   const active=calendarEnsureAccount();
   const chip=a=>{
     const id=calendarAccountId(a),label=String(a.account_label||a.username||"Instagram"),photo=String(a?.config?.profile_picture_url||a?.profile_picture_url||"").trim();
-    const avatar=photo?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer">':'<span class="calendar-account-avatar">'+esc(label.slice(0,1).toUpperCase())+'</span>';
+    const initial='<span class="calendar-account-avatar">'+esc(label.slice(0,1).toUpperCase())+'</span>';
+    const avatar=photo?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove();">':'';
+    const accountPhoto='<span class="calendar-account-photo">'+initial+avatar+'</span>';
     const rows=calendarAllQueueRows?calendarAccountCapacity(id):null;
     const free=rows?rows.reduce((n,x)=>n+x.free,0):null;
     const action="selectCalendarAccount("+JSON.stringify(id)+","+JSON.stringify(context)+")";
-    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+avatar+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
+    return '<button type="button" aria-pressed="'+(id===active)+'" '+(calendarAccountSwitching?'disabled ':'')+'class="calendar-account-chip '+(id===active?'active':'')+'" onclick="'+esc(action)+'">'+accountPhoto+'<div><b>@'+esc(label.replace(/^@/,''))+(a.config?.scale_role==='mother'?' · Mãe':a.config?.scale_role==='child'?' · Filha '+Number(a.config?.scale_link?.position||0):'')+'</b><small>'+(a.enabled===false?'Conta desconectada':free===null?'Carregando vagas…':free+' vagas · 7 dias')+'</small></div></button>';
   };
   const items=accounts.filter(a=>a.config?.scale_role!=="child"||!accounts.some(parent=>parent.id===a.config?.scale_link?.mother_id)).map(a=>{
     if(a.config?.scale_role!=="mother")return chip(a);
@@ -5679,7 +5783,7 @@ async function syncFromBackend(rows=null){
     state.slots[keyFor(date,slot)]={
       cloud:true,scheduleId:row.id,videoId:row.video_id,name:v.file_name||"Vídeo",
       size:v.size_bytes||0,type:v.mime_type||"video/mp4",caption:v.caption||"",automaticCaption:row.instagram_calendar_caption!=null,storagePath:v.storage_path||"",storageProvider:v.storage_provider||"supabase",
-      thumbnailPath:v.thumbnail_storage_path||"",
+      thumbnailPath:v.thumbnail_storage_path||"",publishedThumbnail:row.published_thumbnail||"",
       coverOffsetMs:Number(v.cover_offset_ms||3500),coverStrategy:v.cover_strategy||"auto_after_3s",
       time,status:row.status||"scheduled",lastError:row.last_error||null,scheduledAt:row.scheduled_at,publishedAt:row.published_at||null,
       instagramMediaId:row.instagram_media_id||null,calendarMetrics:row.calendar_metrics||null,pretrial:row.pretrial||null,trialVideoId:row.trial_video_id||null,
@@ -5710,12 +5814,14 @@ async function syncAllCloudSlots(){
   const jobs=[];
   for(const x of Object.values(state.slots)){
     if(!x?.cloud||!x.scheduleId) continue;
+    const status=backendScheduleStatus(x.status);
+    if(NEON_BACKEND&&(!["scheduled","queued","failed"].includes(status)||Date.parse(x.scheduledAt)<=Date.now()))continue;
     jobs.push(cloudFetch("?action=schedule",{
       method:"PATCH",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({
         id:x.scheduleId,
         scheduled_at:x.scheduledAt,
-        status:backendScheduleStatus(x.status),
+        status,
         smart_mode:x.smartMode||"manual",
         smart_strategy:x.smartStrategy||(x.smartMode==="auto"?"tested":"manual"),
         smart_strategy_locked:!!x.smartStrategyLocked,
@@ -5824,40 +5930,103 @@ function workerVisualState(worker,graceMinutes=8){
   if(worker.last_error)return {label:"erro",cls:"error",online:false};
   return {label:"heartbeat atrasado",cls:"warn",online:false};
 }
+let neonActivityStatus=null,neonActivityRequest=null;
+async function loadNeonActivityStatus(){
+  const uid=cloudSession?.user?.id;
+  if(!uid)return null;
+  if(neonActivityRequest?.uid===uid)return neonActivityRequest.promise;
+  const request={uid};
+  request.promise=(async()=>{
+    try{
+      const data=await cloudFetch("?resource=activity-status",{signal:AbortSignal.timeout(8000)});
+      if(!data?.publication||!data?.metrics||!Array.isArray(data.events))throw new Error("activity_unavailable");
+      if(cloudSession?.user?.id===uid)neonActivityStatus={uid,data,error:false};
+    }catch{
+      if(cloudSession?.user?.id===uid){
+        const data=neonActivityStatus?.uid===uid?neonActivityStatus.data:null;
+        neonActivityStatus={uid,data,error:true};
+      }
+    }finally{
+      if(neonActivityRequest===request)neonActivityRequest=null;
+    }
+    return neonActivityStatus?.uid===uid?neonActivityStatus:null;
+  })();
+  neonActivityRequest=request;
+  return request.promise;
+}
 function renderWorkerMiniSummary(){
+  const card=(name,label,cls)=>`<div><span class="health-led ${cls}"></span><b>${name}</b><small>${label}</small></div>`;
+  if(NEON_BACKEND){
+    const status=neonActivityStatus?.uid===cloudSession?.user?.id?neonActivityStatus:null;
+    const publication=status?.data?.publication,metrics=status?.data?.metrics;
+    if(!publication||!metrics){
+      const label=status?.error?"Status indisponível":"Consultando Neon…";
+      return card("Publicação",label,"pending")+card("Métricas",label,"pending");
+    }
+    const receipt=publication.last_published_at?" · Último Reel "+relativeTime(publication.last_published_at):"";
+    const age=Date.now()-Date.parse(metrics.oldest_checked_at||"");
+    const label=metrics.has_errors?"Coleta com falha":!metrics.connected_accounts?"Sem contas conectadas":
+      !metrics.checked_accounts?"Sem coleta registrada":metrics.checked_accounts<metrics.connected_accounts?"Coleta parcial":
+      age>45*60000?"Última coleta atrasada":"Coleta recente";
+    const collected=metrics.oldest_checked_at?" · "+relativeTime(metrics.oldest_checked_at):"";
+    return card("Publicação",(publication.enabled?"Fila habilitada":"Fila pausada")+receipt,publication.enabled?"on":"warn")
+      +card("Métricas",label+collected,label==="Coleta recente"?"on":"warn");
+  }
   const workers=automationData?.workers||[];
   const pub=workers.find(w=>w.worker_name==="instagram_publish"),aut=workers.find(w=>w.worker_name==="automation");
-  const ps=workerVisualState(pub,4),as=workerVisualState(aut,8);
-  return `<div><span class="health-led ${ps.online===true?"on":""} ${ps.cls}"></span><b>Publicação</b><small>${ps.label}</small></div><div><span class="health-led ${as.online===true?"on":""} ${as.cls}"></span><b>Métricas + Scheduler</b><small>${as.label}</small></div>`;
+  const state=(worker,grace)=>worker?workerVisualState(worker,grace):{label:"Status indisponível",cls:"pending"};
+  const ps=state(pub,4),as=state(aut,8);
+  return card("Publicação",ps.label,ps.cls)+card("Métricas + Scheduler",as.label,as.cls);
 }
-
-async function toggleActivityPanel(forceOpen=false){
-  const host=$("#activityPanelHost");if(!host)return;
-  const open=forceOpen||!host.classList.contains("open");
-  if(!open){host.className="";host.innerHTML="";return}
-
-  host.className="open";
-  host.innerHTML=`<div class="activity-drawer-backdrop" onclick="toggleActivityPanel()"></div>
-    <aside class="activity-drawer">
-      <div class="activity-drawer-head"><div><span>ATIVIDADE</span><h3>CloudentFlow ao vivo</h3></div><button onclick="toggleActivityPanel()">×</button></div>
-      <div class="activity-worker-summary"><div><span class="health-led pending"></span><b>Publicação</b><small>atualizando</small></div><div><span class="health-led pending"></span><b>Métricas + Scheduler</b><small>atualizando</small></div></div>
-      <div class="activity-drawer-list"><div class="ui3-empty">Carregando atividade do servidor…</div></div>
-    </aside>`;
-
-  if(cloudSession){
-    try{await Promise.all([loadAutomationStatus(),loadServerLogs()])}catch(e){}
+function renderActivityPanel(){
+  const dialog=$("#activityDrawer");
+  if(!dialog?.open)return;
+  const status=neonActivityStatus?.uid===cloudSession?.user?.id?neonActivityStatus:null;
+  const loading=dialog.getAttribute("aria-busy")==="true";
+  const items=NEON_BACKEND?[...(status?.data?.events||[]),...activityFeedItems(40).filter(event=>event.detail==="Interface")]
+    .sort((a,b)=>Date.parse(b.time)-Date.parse(a.time)).slice(0,40):activityFeedItems(40);
+  dialog.querySelector(".activity-worker-summary").innerHTML=renderWorkerMiniSummary();
+  dialog.querySelector(".activity-drawer-status").textContent=loading?"Consultando atividade…":
+    status?.error?(status.data?"Falha na atualização. Exibindo os últimos dados recebidos.":"Não foi possível consultar a atividade. Tente novamente."):"";
+  dialog.querySelector(".activity-drawer-list").innerHTML=items.map(a=>`<div class="activity-event ${a.type}"><span class="activity-event-dot"></span><div><b>${esc(a.title)}</b><small>${esc(a.detail)} · ${relativeTime(a.time)}</small></div></div>`).join("")||'<div class="ui3-empty">'+(loading?"Carregando eventos…":"Sem eventos recentes.")+'</div>';
+}
+async function refreshActivityPanel(){
+  const dialog=$("#activityDrawer");
+  if(!dialog?.open||dialog.getAttribute("aria-busy")==="true")return;
+  const uid=cloudSession?.user?.id;
+  const button=dialog.querySelector(".drawer-refresh");
+  dialog.setAttribute("aria-busy","true");button.disabled=true;renderActivityPanel();
+  try{
+    if(uid){
+      if(NEON_BACKEND)await loadNeonActivityStatus();
+      else await Promise.allSettled([loadAutomationStatus(),loadServerLogs()]);
+    }
+  }finally{
+    if(dialog.open&&uid===cloudSession?.user?.id){
+      dialog.setAttribute("aria-busy","false");button.disabled=false;renderActivityPanel();updateLiveChrome();
+    }
   }
-
-  if(!host.classList.contains("open"))return;
-  const items=activityFeedItems(40);
-  host.innerHTML=`<div class="activity-drawer-backdrop" onclick="toggleActivityPanel()"></div>
-    <aside class="activity-drawer">
-      <div class="activity-drawer-head"><div><span>ATIVIDADE</span><h3>CloudentFlow ao vivo</h3></div><button onclick="toggleActivityPanel()">×</button></div>
-      <div class="activity-worker-summary">${renderWorkerMiniSummary()}</div>
-      <div class="activity-drawer-list">${items.map(a=>`<div class="activity-event ${a.type}"><span class="activity-event-dot"></span><div><b>${esc(a.title)}</b><small>${esc(a.detail)} · ${relativeTime(a.time)}</small></div></div>`).join("")||'<div class="ui3-empty">Sem eventos recentes.</div>'}</div>
-      <button class="btn drawer-refresh" onclick="refreshLiveData(true)">↻ Atualizar agora</button>
-    </aside>`;
-  updateLiveChrome();
+}
+function toggleActivityPanel(){
+  const host=$("#activityPanelHost");if(!host)return;
+  const existing=$("#activityDrawer");
+  if(existing?.open){existing.close();return}
+  host.innerHTML=`<dialog id="activityDrawer" class="activity-drawer" aria-labelledby="activityDrawerTitle">
+    <div class="activity-drawer-head"><div><span>ATIVIDADE</span><h3 id="activityDrawerTitle">CloudentFlow ao vivo</h3></div><button type="button" onclick="toggleActivityPanel()" aria-label="Fechar atividade" autofocus>×</button></div>
+    <div class="activity-worker-summary"></div>
+    <p class="activity-drawer-status" role="status"></p>
+    <div class="activity-drawer-list"></div>
+    <button type="button" class="btn drawer-refresh" onclick="refreshActivityPanel()">↻ Atualizar agora</button>
+  </dialog>`;
+  const dialog=$("#activityDrawer");
+  dialog.addEventListener("click",event=>{
+    if(event.target!==dialog)return;
+    const bounds=dialog.getBoundingClientRect();
+    if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)dialog.close();
+  });
+  dialog.addEventListener("close",()=>{if(dialog.parentNode===host)dialog.remove()},{once:true});
+  dialog.showModal();
+  void refreshActivityPanel();
 }
 
 function commandItems(){
@@ -5902,7 +6071,10 @@ function updateLiveChrome(){
     pill.classList.toggle("working",loaded&&pending>0);
     pill.classList.toggle("offline",loaded&&!all);
     if(txt){
-      txt.textContent=!loaded?"Sincronizando automação…":pending>0?"CloudentFlow trabalhando · "+pending:(all?"Automação online":"Verificar automação");
+      if(NEON_BACKEND){
+        const active=neonActivityStatus?.uid===cloudSession?.user?.id?neonActivityStatus:null;
+        txt.textContent=active?.error?"Status indisponível":active?.data?.publication?.enabled?"Fila habilitada":active?.data?"Fila pausada":"Consultar atividade";
+      }else txt.textContent=!loaded?"Sincronizando automação…":pending>0?"CloudentFlow trabalhando · "+pending:(all?"Automação online":"Verificar automação");
     }
   }
   if(count){
@@ -5919,7 +6091,7 @@ async function refreshLiveData(showFeedback=false){
   if(!cloudSession||window.__cloudentGlobalRefreshing)return;
   window.__cloudentGlobalRefreshing=true;
   try{
-    const activityOpen=$("#activityPanelHost")?.classList.contains("open");
+    const activityOpen=$("#activityDrawer")?.open;
     const fullAutomation=currentPage==="automation"||currentPage==="smartTimes";
     const calendarVisible=currentPage==="calendar";
     const page=currentPage,uid=cloudSession.user?.id;
@@ -5935,7 +6107,8 @@ async function refreshLiveData(showFeedback=false){
       else tasks.push(loadProductionData());
     }
     // Logs custam caro e não precisam ser baixados enquanto o usuário não os está vendo.
-    if(activityOpen||(currentPage==="settings"&&settingsTab==="logs"))tasks.push(loadServerLogs());
+    if(currentPage==="settings"&&settingsTab==="logs")tasks.push(loadServerLogs());
+    if(activityOpen)tasks.push(refreshActivityPanel());
     // Production controllers already poll their own queue without replacing drafts/players.
     if(currentPage==="trialReels")tasks.push(loadTrialReels());
     if(currentPage==="settings"&&settingsTab==="health")tasks.push(loadSystemHealth());
@@ -5945,7 +6118,6 @@ async function refreshLiveData(showFeedback=false){
     const editing=!!$("#modalHost")?.children?.length||document.activeElement?.matches?.("input,textarea,select,[contenteditable='true']");
     updateLiveChrome();if(!calendarVisible&&!ownsQueue&&!editing)renderAll();
     if(showFeedback&&page==="production"&&window.CloudentMotionControl?.mode!=="genjutsu"&&!editing)productionPage();
-    if(activityOpen)toggleActivityPanel(true);
     if(showFeedback)toast("Dados atualizados.","ok");
   }catch(e){
     if(showFeedback)toast(e.message,"err");
@@ -6141,7 +6313,7 @@ function showPage(id){
   if(["faceSwap","upscale","faceSwapPhoto"].includes(id)&&cloudSession){window.ImagePipeline?.render(id)}
   if(id==="production"&&cloudSession&&window.CloudentMotionControl?.mode!=="genjutsu"){loadProductionData().then(()=>{if(currentPage==="production")productionPage()}).catch(e=>toast(e.message,"err"))}
   if(id==="admin"&&cloudSession)void refreshAdminPanel();
-  if(id==="overview"&&cloudSession&&window.refreshDashboardMultiAccount)void refreshDashboardMultiAccount(true);
+  if(id==="overview"&&cloudSession&&window.refreshDashboardMultiAccount)void syncDashboardLiveMetrics(false);
   if(["accounts","metrics"].includes(id)&&cloudSession){loadInstagramScaleSummary()}
   if(id==="calendar"&&cloudSession){refreshCalendarLiveData().catch(e=>toast(e.message,"err"))}
   if(id==="trialReels"&&cloudSession){loadTrialReels().then(()=>{if(currentPage==="trialReels")trialReelsPage()}).catch(e=>toast(e.message,"err"))}
@@ -6953,7 +7125,7 @@ async function handleBulkVideoPicker(input){
       const normalAt=new Date(Math.max(nextNormalAt,Date.now()+2*60_000)).toISOString();
       nextNormalAt=Date.parse(normalAt)+2*60_000;
       const res=await uploadScheduledVideoDirect(file,{scheduledAt:normalAt,caption:"",smartMode:"bulk_1m",smartStrategy:"manual",platform:"instagram",platformAccountId:accountId});
-      if(res?.video?.id)await runMediaCleaner("video",res.video.id,{quiet:true});
+      if(!NEON_BACKEND&&res?.video?.id)await runMediaCleaner("video",res.video.id,{quiet:true});
       bulkPublishProgress.done++;
     }catch(e){failed++;console.error("bulk upload",e);toast("Falha em "+file.name+": "+friendlyCloudentError(e?.message||"erro"),"err")}
   }
@@ -7912,7 +8084,8 @@ async function addVideoToSlot(file,date,slot,time=null,caption="",smartMode="aut
   const [h,m]=t.split(":").map(Number),at=new Date(date+"T00:00:00");at.setHours(h,m,0,0);
   const res=await uploadScheduledVideoDirect(file,{scheduledAt:at.toISOString(),caption,smartMode,smartStrategy:strategy,platform:"instagram",platformAccountId:accountId});
   const schedule=res.schedule,video=res.video;
-  const clean=await runMediaCleaner("video",video.id,{quiet:true});
+  // Neon uploads go straight to Backblaze. The legacy cleaner is a Supabase endpoint and is not part of this scheduling path; do not turn a successful upload into a visible scheduling failure.
+  const clean=NEON_BACKEND?{status:"skipped",reason:"media_cleaner_not_migrated",target_path:video.storage_path,thumbnail_path:video.thumbnail_storage_path}:await runMediaCleaner("video",video.id,{quiet:true});
   const effectivePath=clean?.status==="ready"&&clean?.target_path?clean.target_path:(video.storage_path||"");
   if(calendarEnsureAccount()!==accountId){await syncFromBackend();return true;}
   if(String(schedule.platform_account_id)!==accountId)throw new Error("O agendamento retornou uma conta diferente da selecionada.");
@@ -7961,6 +8134,7 @@ async function getSignedThumbnailUrl(path,{entity="video",id=null}={}){
       }
     }catch{}
   }
+  if(NEON_BACKEND)return null;
   const encoded=String(path).split("/").map(encodeURIComponent).join("/");
   const r=await fetch(SUPABASE_URL+"/storage/v1/object/sign/videos/"+encoded,{
     method:"POST",
@@ -8020,27 +8194,53 @@ function setupCalendarVideoThumbs(){
   items.forEach(el=>calendarPreviewObserver.observe(el));
 }
 
+function getCalendarFrameUrl(x,el){
+  if(!NEON_BACKEND||!x.cloud||x.storageProvider!=="r2"||!x.storagePath)return Promise.resolve(null);
+  const key=(cloudSession?.user?.id||"")+":"+x.storagePath;
+  if(calendarFrameCache.has(key))return calendarFrameCache.get(key);
+  const queued=calendarFrameQueue.catch(()=>{}).then(async()=>{
+    if(!el.isConnected)return null;
+    const source=await getScheduledPreviewUrl(x);
+    const frame=await extractFirstFrameBlob(source,{offset:Number(x.coverOffsetMs||0)/1000,maxWidth:180,crossOrigin:true});
+    return URL.createObjectURL(frame);
+  });
+  calendarFrameQueue=queued;
+  calendarFrameCache.set(key,queued);
+  queued.then(url=>{if(!url&&calendarFrameCache.get(key)===queued)calendarFrameCache.delete(key)},()=>{
+    if(calendarFrameCache.get(key)===queued)calendarFrameCache.delete(key);
+  });
+  if(calendarFrameCache.size>80){
+    const oldest=calendarFrameCache.keys().next().value;
+    const previous=calendarFrameCache.get(oldest);
+    calendarFrameCache.delete(oldest);
+    previous.then(url=>{if(url)URL.revokeObjectURL(url)},()=>{});
+  }
+  return queued;
+}
+
 async function loadCalendarVideoThumb(el){
   if(!el||el.dataset.loading==="1"||el.dataset.loaded==="1")return;
-  const date=el.dataset.date,slot=Number(el.dataset.slot);
-  const x=slotData(date,slot);
+  const x=slotData(el.dataset.date,Number(el.dataset.slot));
   if(!x)return;
   el.dataset.loading="1";
   try{
-    let url=null;
-    if(x.cloud&&x.thumbnailPath){
-      url=await getSignedThumbnailUrl(x.thumbnailPath,{entity:"video",id:x.videoId});
-    }
-    if(!url)throw new Error("thumbnail_unavailable");
+    const stored=x.cloud&&x.thumbnailPath?await getSignedThumbnailUrl(x.thumbnailPath,{entity:"video",id:x.videoId}):null;
+    const instagram=/^https:\/\/[^/]+\.(?:cdninstagram\.com|fbcdn\.net)\//i.test(x.publishedThumbnail||"")?x.publishedThumbnail:null;
     const img=document.createElement("img");
-    img.src=url;
     img.alt="Capa do vídeo";
-    img.loading="lazy";
     img.decoding="async";
     img.setAttribute("aria-hidden","true");
-    img.onload=()=>{el.classList.add("is-loaded");auditMediaAccess("thumbnail",{videoId:x.videoId,bytes:120000})};
-    img.onerror=()=>{el.classList.add("is-unavailable")};
+    const show=url=>new Promise(resolve=>{
+      if(!url||!el.isConnected){resolve(false);return;}
+      img.onload=()=>resolve(true);
+      img.onerror=()=>resolve(false);
+      img.src=url;
+    });
+    if(!await show(stored||instagram)&&!await show(await getCalendarFrameUrl(x,el)))throw new Error("thumbnail_unavailable");
+    if(!el.isConnected)return;
     el.prepend(img);
+    el.classList.add("is-loaded");
+    if(stored)auditMediaAccess("thumbnail",{videoId:x.videoId,bytes:120000});
     el.dataset.loaded="1";
   }catch{
     el.classList.add("is-unavailable");
@@ -9445,7 +9645,15 @@ async function getProductionResultUrl(id,name="preview.mp4",download=false,signa
     const path=download?"?resource=production-download&mode=link&name="+encodeURIComponent(name):"?resource=production-preview&kind=result";
     for(let attempt=0;attempt<2;attempt++){
       const headers={Authorization:"Bearer "+cloudSession.access_token,apikey:SUPABASE_KEY};
-      const res=await fetch(EDGE_URL+path+"&id="+encodeURIComponent(id),{headers,signal:controller.signal});
+      const mediaPath=path+"&id="+encodeURIComponent(id);
+      if(NEON_BACKEND){
+        const data=await cloudFetch(mediaPath,{signal:controller.signal});
+        if(!cloudSession||cloudSession.user?.id!==owner)throw new Error("A sessão mudou. Abra o vídeo novamente.");
+        const url=new URL(data?.url||"");
+        if(url.protocol!=="https:")throw new Error("O link do vídeo não está disponível.");
+        return url.href;
+      }
+      const res=await fetch(EDGE_URL+mediaPath,{headers,signal:controller.signal});
       if(res.status===401&&attempt===0&&await withTimeout(refreshCloudSession(),10000,"renovação da sessão"))continue;
       let data=null;try{data=await res.json()}catch{}
       if(!res.ok)throw new Error(responseErrorMessage(data,res.status));
@@ -9509,12 +9717,28 @@ function runningHubFormPayload(){
     concurrency:Number($("#settingsRhConcurrency")?.value||1)
   };
 }
+async function runningHubSettingsPayload(){
+  const payload=runningHubFormPayload();
+  if(!NEON_BACKEND)return payload;
+  const key=payload.apiKey.trim();
+  if(key){
+    const response=await fetch("/api/auth-recovery?action=credentials",{
+      method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({key:"runninghub_api_key",secret:key})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||"Falha ao validar a chave do RunningHub.");
+    if($("#settingsRhApiKey"))$("#settingsRhApiKey").value="";
+  }
+  delete payload.apiKey;
+  return payload;
+}
 async function saveRunningHubConfig(){
   try{
     await cloudFetch("?action=runninghub-config",{
       method:"PATCH",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(runningHubFormPayload())
+      body:JSON.stringify(await runningHubSettingsPayload())
     });
     await loadProductionData();
     settings();
@@ -9531,7 +9755,7 @@ async function testRunningHubConfig(){
     await cloudFetch("?action=runninghub-config",{
       method:"PATCH",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(runningHubFormPayload())
+      body:JSON.stringify(await runningHubSettingsPayload())
     });
     const r=await cloudFetch("?action=runninghub-test",{
       method:"PATCH",
@@ -10782,39 +11006,47 @@ function updateFrameExtractorText(value){frameExtractorLinksText=value}
 function frameLinks(){
   return [...new Set(String(frameExtractorLinksText||"").split(/\s+/).map(x=>x.trim()).filter(Boolean))];
 }
-async function extractFirstFrameBlob(videoUrl){
+async function extractFirstFrameBlob(videoUrl,{offset=null,maxWidth=null,crossOrigin=false}={}){
   return new Promise((resolve,reject)=>{
     const video=document.createElement("video");
     video.muted=true;video.playsInline=true;video.preload="auto";
-    let done=false;
-    const fail=msg=>{if(done)return;done=true;video.remove();reject(new Error(msg))};
+    if(crossOrigin)video.crossOrigin="anonymous";
+    let done=false, seekingCover=false,encodingCover=false,timer;
+    const cleanup=()=>{clearTimeout(timer);video.removeAttribute("src");video.load();video.remove();};
+    const fail=msg=>{if(done)return;done=true;cleanup();reject(new Error(msg))};
     const capture=()=>{
-      if(done)return;
+      if(done||encodingCover)return;
       try{
         const w=video.videoWidth,h=video.videoHeight;
         if(!w||!h)return fail("Não consegui ler o primeiro frame.");
         const canvas=document.createElement("canvas");
-        canvas.width=w;canvas.height=h;
+        canvas.width=maxWidth?Math.min(maxWidth,w):w;canvas.height=Math.max(1,Math.round(h*canvas.width/w));
         const ctx=canvas.getContext("2d");
-        ctx.drawImage(video,0,0,w,h);
+        ctx.drawImage(video,0,0,canvas.width,canvas.height);
+        encodingCover=true;
         canvas.toBlob(blob=>{
+          if(done)return;
           if(!blob)return fail("Falha ao gerar o primeiro frame.");
-          done=true;video.remove();resolve(blob);
-        },"image/jpeg",0.96);
+          done=true;cleanup();resolve(blob);
+        },"image/jpeg",maxWidth?0.8:0.96);
       }catch(e){fail(e.message||"Falha ao capturar frame.")}
     };
     video.onerror=()=>fail("Não consegui abrir o arquivo de vídeo.");
     video.onloadedmetadata=()=>{
       try{
-        const target=Math.min(0.01,Math.max(0,(video.duration||0)/1000));
-        if(video.seekable?.length&&target>0)video.currentTime=target;
+        const target=offset===null?Math.min(0.01,Math.max(0,(video.duration||0)/1000)):
+          Math.max(0,Math.min(offset,video.duration-0.1));
+        if(video.seekable?.length&&target>0){
+          video.currentTime=target;
+          seekingCover=offset!==null;
+        }
       }catch{}
     };
-    video.onseeked=capture;
-    video.onloadeddata=()=>setTimeout(()=>{if(!done)capture()},100);
+    video.onseeked=()=>{seekingCover=false;capture()};
+    video.onloadeddata=()=>setTimeout(()=>{if(!seekingCover)capture()},100);
+    timer=setTimeout(()=>fail("Tempo esgotado ao extrair o primeiro frame."),maxWidth?10000:30000);
     video.src=videoUrl;
     video.load();
-    setTimeout(()=>fail("Tempo esgotado ao extrair o primeiro frame."),30000);
   });
 }
 async function cleanupFrameSource(path){
@@ -12078,6 +12310,144 @@ function xStudioPage(force=false){
 
 function tiktokStudioPage(){platformStudioPage("tiktok")}
 
+let neonCredentialStatuses={};
+let neonCredentialBackend={connected:false};
+let neonCredentialLoading=false;
+let neonInstagramValidation=null;
+let neonBackblazeValidation=null;
+let neonIntegrationValidationBusy=false;
+function neonCredentialStatusLine(key){
+  const item=neonCredentialStatuses[key]||{};
+  if(item.configured&&item.valid)return '<span class="status-pill ok">Salva no Neon</span>';
+  if(item.configured)return '<span class="status-pill warn">Falha de leitura</span>';
+  return '<span class="status-pill warn">Não cadastrada</span>';
+}
+function neonCredentialsMarkup(){
+  const fields=[
+    ["meta_app_id","Meta — App ID","Identificador do aplicativo Meta","Cole o App ID do Meta Developers."],
+    ["meta_app_secret","Meta — App Secret","Chave secreta do aplicativo Meta","Cole o App Secret do Meta Developers."],
+    ["meta_config_id","Meta — Config ID","ID da configuração de Login Unificado","Cole o Config ID criado em Facebook Login for Business → Configurations."],
+    ["runninghub_api_key","RunningHub — API Key","Chave da API do RunningHub","Cole aqui a API Key do RunningHub."],
+    ["runninghub_face_swap_api_key","RunningHub — Face Swap","Conta ou capacidade exclusiva para Face Swap","Cole uma chave com vagas separadas do GENJUTSU."],
+    ["gemini_api_key","Gemini — API Key","Prompt automático do GENJUTSU","Cole aqui a chave do Google AI Studio."]
+  ];
+  const r2Keys=[
+    ["r2_account_id","Account ID"],["r2_access_key_id","Access Key ID"],
+    ["r2_secret_access_key","Secret Access Key"],["r2_bucket","Bucket"],["r2_endpoint","Endpoint"]
+  ];
+  const accountResults=(neonInstagramValidation?.accounts||[]).map(a=>
+    '<div class="ui3-info-row"><span>'+esc(a.account||"Instagram")+'</span><b class="'+(a.valid?"ok":"warn")+'">'+
+    (a.valid?"Conectada e validada":esc(a.error||"Não validada"))+'</b></div>').join("");
+  return `<div class="card ui3-panel">
+    <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
+    <p class="muted">Cadastre o App ID, App Secret e Config ID do Login Unificado. O CloudentFlow solicita autorização Meta, recebe os tokens de Jujuh e JapinhahBR no callback e os guarda criptografados no Neon. Não é necessário colar tokens individuais.</p>
+    <div class="ui3-settings-grid">${fields.map(([key,title,sub,placeholder])=>`
+      <section class="card ui3-panel">
+        <div class="ui3-panel-head"><div><span>${esc(sub)}</span><h3>${esc(title)}</h3></div>${neonCredentialStatusLine(key)}</div>
+        <div class="field"><label for="${key}_input">${esc(title)}</label><input id="${key}_input" type="password" autocomplete="new-password" spellcheck="false" placeholder="${esc(placeholder)}"></div>
+        <div class="toolbar"><button class="btn primary" onclick="saveNeonCredential('${key}',this)">Salvar no Neon</button></div>
+        <small class="muted">${neonCredentialStatuses[key]?.updated_at?"Última atualização: "+esc(new Date(neonCredentialStatuses[key].updated_at).toLocaleString("pt-BR")):"Nenhuma chave salva ainda."}</small>
+      </section>`).join("")}</div>
+    <section class="card ui3-panel" style="margin-top:14px">
+      <div class="ui3-panel-head"><div><span>Armazenamento de mídia</span><h3>Backblaze B2</h3></div><span class="status-pill ${neonBackblazeValidation?.verified?"ok":"warn"}">${neonBackblazeValidation?.verified?"Conexão testada":r2Keys.every(([key])=>neonCredentialStatuses[key]?.configured)?"Credenciais migradas":"Credenciais incompletas"}</span></div>
+      <div class="ui3-info-rows">${r2Keys.map(([key,label])=>'<div class="ui3-info-row"><span>'+label+'</span>'+neonCredentialStatusLine(key)+'</div>').join("")}</div>
+      <div class="toolbar" style="margin-top:12px"><button class="btn" onclick="validateNeonBackblaze(this)" ${neonIntegrationValidationBusy?"disabled":""}>Testar acesso ao bucket</button>
+      <span class="muted">${neonBackblazeValidation?.verified?"Listagem de bucket autorizada.":neonBackblazeValidation?.error?"Falha no teste de armazenamento.":"Ainda não testado."}</span></div>
+    </section>
+    <section class="card ui3-panel" style="margin-top:14px">
+      <div class="ui3-panel-head"><div><span>Meta · Instagram Login</span><h3>Contas de publicação</h3></div><span class="status-pill ${neonInstagramValidation?.ok?"ok":"warn"}">${neonInstagramValidation?.ok?"Tokens válidos": "Autorização necessária"}</span></div>
+      <p class="muted">Conecte cada conta uma vez. A Meta entrega o token ao CloudentFlow automaticamente; nenhum token individual precisa ser copiado.</p>
+      <div class="toolbar">
+        <button class="btn primary" onclick="connectInstagram('c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a',null,'accounts')">Autorizar Jujuh</button>
+        <button class="btn primary" onclick="connectInstagram('baab42af-479d-4501-88d6-598be5c4e768',null,'accounts')">Autorizar JapinhahBR</button>
+        <button class="btn" onclick="validateNeonInstagramAccounts(this)" ${neonIntegrationValidationBusy?"disabled":""}>Testar tokens salvos</button>
+      </div>
+      <div class="ui3-info-rows">${accountResults||'<div class="ui3-info-row"><span>Jujuh e JapinhahBR</span><b>Tokens guardados; validação pendente.</b></div>'}</div>
+      <div class="ui3-info-row"><span>URI de redirecionamento Meta</span><code id="instagramOAuthRedirectUri">${esc(location.origin+"/api/auth-recovery?action=instagram-oauth-callback")}</code><button class="btn btn-sm" onclick="copyInstagramOAuthRedirectUri()">Copiar URI</button></div>
+      <p class="note">No Meta Developers, crie uma configuração em Facebook Login for Business → Configurations com Instagram basic e Instagram content publish. Cadastre a URI de retorno na configuração e use o Config ID acima. A autorização não publica nenhum Reel.</p>
+    </section>
+    <div class="toolbar" style="margin-top:14px"><button class="btn" onclick="loadNeonCredentialStatus(true,this)">↻ Atualizar status das chaves</button><span class="muted">${neonCredentialLoading?"Validando…":neonCredentialBackend.connected?"Cofre Neon acessível.":"Aguardando validação do banco."}</span></div>
+  </div>`;
+}
+async function loadNeonCredentialStatus(refresh=false,button=null){
+  if(neonCredentialLoading)return;
+  neonCredentialLoading=true;
+  if(button)actionButtonBusy(button,true,"Validando…");
+  try{
+    const response=await fetch("/api/auth-recovery?action=credentials",{method:"GET",credentials:"same-origin",cache:"no-store"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||"Não foi possível validar o banco reserva.");
+    neonCredentialBackend={connected:!!data.connected};
+    neonCredentialStatuses=data.credentials||{};
+  }catch(error){
+    neonCredentialBackend={connected:false,error:error.message};
+    if(refresh)toast("Neon: "+error.message,"err");
+  }finally{
+    neonCredentialLoading=false;
+    if(button)actionButtonBusy(button,false);
+    if(currentPage==="settings"&&settingsTab==="credentials")settings();
+  }
+}
+async function saveNeonCredential(key,button){
+  const input=document.getElementById(key+"_input");
+  const secret=String(input?.value||"").trim();
+  if(!secret){toast("Cole a chave antes de salvar.","warn");return;}
+  actionButtonBusy(button,true,"Criptografando e salvando…");
+  try{
+    const response=await fetch("/api/auth-recovery?action=credentials",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({key,secret})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||"Falha ao salvar a credencial.");
+    if(input)input.value="";
+    await loadNeonCredentialStatus();
+    toast("Chave salva e criptografada no Neon.","ok");
+  }catch(error){toast(error.message,"err");}
+  finally{actionButtonBusy(button,false);}
+}
+
+async function copyInstagramOAuthRedirectUri(){
+  const uri=location.origin+"/api/auth-recovery?action=instagram-oauth-callback";
+  try{await navigator.clipboard.writeText(uri);toast("URI de redirecionamento copiada.","ok")}
+  catch{toast("Não consegui copiar a URI. Selecione e copie o endereço exibido.","warn")}
+}
+async function validateNeonInstagramAccounts(button=null){
+  if(neonIntegrationValidationBusy)return;
+  neonIntegrationValidationBusy=true;
+  if(button)actionButtonBusy(button,true,"Validando Meta…");
+  try{
+    const result=await cloudFetch("?resource=instagram-validate",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    neonInstagramValidation=result;
+    await loadPlatformAccounts();
+    await loadNeonCredentialStatus();
+    const valid=(result.accounts||[]).filter(x=>x.valid).length;
+    toast(valid===2?"Jujuh e JapinhahBR conectadas e validadas.":"Validação concluída: "+valid+"/2 contas conectadas.",valid===2?"ok":"warn");
+  }catch(error){
+    neonInstagramValidation={ok:false,accounts:[],error:error.message};
+    toast("Instagram: "+error.message,"err");
+  }finally{
+    neonIntegrationValidationBusy=false;
+    if(button)actionButtonBusy(button,false);
+    if(currentPage==="settings"&&settingsTab==="credentials")settings();
+  }
+}
+async function validateNeonBackblaze(button=null){
+  if(neonIntegrationValidationBusy)return;
+  neonIntegrationValidationBusy=true;
+  if(button)actionButtonBusy(button,true,"Testando bucket…");
+  try{
+    const result=await cloudFetch("?resource=storage-backend",{method:"POST"});
+    neonBackblazeValidation=result;
+    storageBackend={...storageBackend,...result};
+    if(result.verified)toast("Backblaze B2 testado com sucesso.","ok");
+    else toast("Backblaze: as chaves estão no Neon, mas o bucket não autorizou a consulta.","warn");
+  }catch(error){
+    neonBackblazeValidation={verified:false,error:error.message};
+    toast("Backblaze: "+error.message,"err");
+  }finally{
+    neonIntegrationValidationBusy=false;
+    if(button)actionButtonBusy(button,false);
+    if(currentPage==="settings"&&settingsTab==="credentials")settings();
+  }
+}
 function setSettingsTab(tab){
   settingsTab=tab;
   if(tab==="expenses"){
@@ -12088,7 +12458,8 @@ function setSettingsTab(tab){
   }else if(tab==="notifications"){
     settings();
     if(cloudSession)loadNotifications(true).then(settings).catch(()=>settings());
-  }else if(tab==="logs"&&cloudSession)loadServerLogs().then(settings);
+  }else if(tab==="credentials"&&cloudSession){settings();loadNeonCredentialStatus();}
+  else if(tab==="logs"&&cloudSession)loadServerLogs().then(settings);
   else if(tab==="integrations"&&cloudSession)Promise.all([loadProductionData(),loadXIntegrationConfig(),loadPlatformAccounts()]).then(settings).catch(()=>settings());
   else settings();
 }
@@ -12379,7 +12750,7 @@ function settings(){
   const rhReady=!!(rh.enabled&&rhMapped&&rhCfg.apiKeyConfigured);
   const a=automationData||{settings:{},workers:[]};
   const cfg=a.settings?.automation||{},smart=a.settings?.smart_scheduler||{};
-  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["automation","Automação"],["logs","Logs"]];
+  const tabs=[["general","Geral"],["expenses","Gastos"],["notifications","Notificações"],["health","Saúde & limites"],["integrations","Integrações"],["credentials","Chaves de API"],["automation","Automação"],["logs","Logs"]];
   let body="";
 
   if(settingsTab==="general"){
@@ -12570,6 +12941,8 @@ function settings(){
         </div>
       </div>
     </div>`;
+  }else if(settingsTab==="credentials"){
+    body=neonCredentialsMarkup();
   }else if(settingsTab==="automation"){
     body=`<div class="card ui3-panel"><div class="ui3-panel-head"><div><span>Automação</span><h3>Resumo</h3></div></div>
       <div class="ui3-info-rows"><div><span>Publicação 24/7</span><b>Ativa</b></div><div><span>Coleta automática</span><b>30m · 2h · 6h · 24h · 48h</b></div><div><span>Calendário automático</span><b>${cfg.autoOptimizeCalendar!==false?"Ativo":"Pausado"}</b></div><div><span>Smart Scheduler</span><b>${smart.enabled!==false?"Ativo":"Pausado"}</b></div></div>
@@ -12639,39 +13012,38 @@ function renderAll(){
 }
 
 async function init(){
-  applySidebarState();
-  nav();
-  bindSidebarHover();
-  renderAll();
-  syncMobileChrome();
-  document.body.classList.add("booting");
-  openDB().catch(err=>console.warn("IndexedDB unavailable:",err));
-
   const bootFailsafe=setTimeout(()=>{
-    if(!cloudLoading)return;
     cloudLoading=false;
     document.body.classList.remove("booting");
-    renderAll();
-  },5500);
-
+    try{syncAuthGate();renderAll()}catch(error){console.error("CloudentFlow boot failsafe:",error)}
+  },8000);
   try{
-    await withTimeout(initCloud(),20000,"inicialização");
+    applySidebarState();
+    nav();
+    bindSidebarHover();
+    syncMobileChrome();
+    document.body.classList.add("booting");
+    renderAll();
+    openDB().catch(err=>console.warn("IndexedDB unavailable:",err));
+    await withTimeout(initCloud(),16000,"inicialização");
   }catch(err){
-    console.warn("Cloud boot continued in background:",err);
+    console.error("CloudentFlow startup:",err);
+    if(!cloudAccess)setLoginMessage(err?.message||"Não foi possível iniciar o CloudentFlow. Atualize a página.","error");
   }finally{
     clearTimeout(bootFailsafe);
     cloudLoading=false;
     document.body.classList.remove("booting");
-    syncAuthGate();
-    renderAll();
+    try{syncAuthGate();renderAll()}catch(error){console.error("CloudentFlow final render:",error)}
   }
 
-  if(cloudAccess?.role==='admin')await handleInstagramOAuthReturn().catch(err=>console.warn("Instagram OAuth return:",err));
-  await handleXOAuthReturn().catch(err=>console.warn("X OAuth return:",err));
+  if(!NEON_BACKEND&&cloudAccess?.role==="admin")await handleInstagramOAuthReturn().catch(err=>console.warn("Instagram OAuth return:",err));
+  if(!NEON_BACKEND)await handleXOAuthReturn().catch(err=>console.warn("X OAuth return:",err));
 
-  const runDeferred=()=>loadDeferredCloudData();
-  if("requestIdleCallback" in window)requestIdleCallback(runDeferred,{timeout:1500});
-  else setTimeout(runDeferred,250);
+  if(!NEON_BACKEND){
+    const runDeferred=()=>loadDeferredCloudData();
+    if("requestIdleCallback" in window)requestIdleCallback(runDeferred,{timeout:1500});
+    else setTimeout(runDeferred,250);
+  }
 
   const quickPicker=$("#videoPicker");
   if(quickPicker)quickPicker.onchange=()=>handleQuickSlotVideo(quickPicker);
@@ -12688,7 +13060,7 @@ async function init(){
 
   document.addEventListener("keydown",e=>{
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openCommandPalette()}
-    if(e.key==="Escape"){closeCommandPalette();if($("#activityPanelHost")?.classList.contains("open"))toggleActivityPanel()}
+    if(e.key==="Escape")closeCommandPalette()
   });
   setInterval(()=>{if(cloudSession&&!document.hidden)refreshLiveData(false)},60000);
 }
@@ -12814,12 +13186,12 @@ async function saveProductionTrial(button){
 init();
 </script>
 <script src="/runninghub-points.js?v=2"></script>
-<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=8"></script>
-<script src="/genjutsu-ui.js?v=25"></script>
+<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=11"></script>
+<script src="/genjutsu-ui.js?v=34"></script>
 <script src="/genjutsu-v3-ui.js?v=11"></script>
 <script id="cloudentMotionControlScript" src="/motion-control-production.js?v=26"></script>
 <script src="/production-studio.js?v=9"></script>
-<script src="/image-pipeline-ui.js?v=24"></script>
+<script src="/image-pipeline-ui.js?v=31"></script>
 </body>
 </html>
 
