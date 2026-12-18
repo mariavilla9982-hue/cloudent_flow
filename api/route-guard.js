@@ -1,4 +1,3 @@
-import { supabaseConfig } from "../lib/supabase-config.js";
 import { appOrigin } from "../lib/app-origins.js";
 const paths=new Set(["/x-studio","/calendar","/production","/face-swap","/settings","/dashboard","/instagram","/extraction","/metrics"]);
 export default async function handler(req,res){
@@ -9,10 +8,18 @@ export default async function handler(req,res){
   const token=String(req.headers.cookie||"").split(";").map(s=>s.trim()).find(s=>s.startsWith("cf_access="))?.slice(10)||"";
   try{
     let role=null;
-    if(token){
-      const cfg=supabaseConfig();
-      const check=await fetch(cfg.url+"/functions/v1/cloudent-x-local-auth?action=session",{method:"POST",headers:{apikey:cfg.key,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});
-      const access=await check.json();if(check.ok&&access.ok)role=access.role;
+    if(token&&token.length<=8192){
+      let accessToken=token;
+      try{accessToken=decodeURIComponent(token)}catch{}
+      const check=await fetch(ORIGIN+"/api/auth-recovery?action=session",{
+        method:"POST",
+        headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
+        body:"{}",
+        cache:"no-store",
+        signal:AbortSignal.timeout(12000)
+      });
+      const access=await check.json().catch(()=>null);
+      if(check.ok&&access?.ok===true)role=access.role||null;
     }
     if(role==="x_user"&&path!=="x-studio"){res.statusCode=302;res.setHeader("Location",ORIGIN+"/x-studio");return res.end();}
     if(!role&&path!=="x-studio"){res.statusCode=302;res.setHeader("Location",ORIGIN+"/");return res.end();}
