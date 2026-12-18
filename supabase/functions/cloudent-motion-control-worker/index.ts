@@ -1,3 +1,4 @@
+import {geminiApiKey} from "../_shared/genjutsu-gemini.ts";
 import {authorizedGenjutsuTest} from '../_shared/genjutsu-test-authorization.ts';
 import {retryNextFailedGenjutsu} from '../_shared/image-pipeline-retry.ts';
 import {runGenjutsuPreparation} from '../_shared/genjutsu-preparation.ts';
@@ -197,7 +198,7 @@ Deno.serve(async(req:Request)=>{
     if(genjutsu&&new URL(req.url).searchParams.get('phase')==='prepare'){
       try{await retryNextFailedGenjutsu(admin);}
       catch(error){console.error('GENJUTSU: falha ao avaliar retry automático',error instanceof Error?error.name:'database_error');}
-      const result=await runGenjutsuPreparation({admin,key:Deno.env.get('GEMINI_API_KEY')||'',readBlob:async(job:any,path:string)=>{
+      const result=await runGenjutsuPreparation({admin,key:await geminiApiKey(admin),readBlob:async(job:any,path:string)=>{
         if(job.storage_provider!=='r2')throw new Error('Genjutsu exige armazenamento principal.');
         await requireMotionStorage(admin);
         const object=await getObjectConfig(admin);if(!object)throw new Error('Armazenamento principal indisponível.');
@@ -309,7 +310,7 @@ Deno.serve(async(req:Request)=>{
             if(!await storageRPC(admin,"motion_storage_record_read",{p_count:1}))throw new MotionStorageSafetyError("Orçamento preventivo de leituras atingido.");
             return fetch(await signed(object,"GET",path,900),{signal:AbortSignal.timeout(30000)});
           };
-          const ready=await prepareGenjutsuStage({admin,job,workerId,key:Deno.env.get("GEMINI_API_KEY")||"",readBlob});
+          const ready=await prepareGenjutsuStage({admin,job,workerId,key:await geminiApiKey(admin),readBlob});
           if(!ready){
             await admin.from("production_jobs").update({status:"motion_waiting",attempt_count:Math.max(0,job.attempt_count-1),next_attempt_at:new Date(Date.now()+30000).toISOString(),locked_by:null,locked_at:null,last_error:null,meta:job.meta}).eq("id",job.id).eq("locked_by",workerId);continue;
           }

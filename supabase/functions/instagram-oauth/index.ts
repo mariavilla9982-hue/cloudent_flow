@@ -56,9 +56,13 @@ async function readState(state:string){
 }
 function frontendUrl(){return String(Deno.env.get("CLOUDENT_FRONTEND_URL")||"https://cloudent-flow.vercel.app").replace(/\/$/,"")}
 function redirectUri(){return String(Deno.env.get("SUPABASE_URL")||"").replace(/\/$/,"")+"/functions/v1/instagram-oauth"}
-function oauthConfig(){
+async function oauthConfig(admin:any){
   const id=envFirst("INSTAGRAM_APP_ID","IG_APP_ID","META_INSTAGRAM_APP_ID");
   const secret=envFirst("INSTAGRAM_APP_SECRET","IG_APP_SECRET","META_INSTAGRAM_APP_SECRET");
+  const {data} = await admin.rpc("cloudent_provider_credentials",{p_provider:"instagram"});
+  if (data?.app_id && data?.app_secret) {
+    return {id:{name:"vault",value:String(data.app_id)},secret:{name:"vault",value:String(data.app_secret)}};
+  }
   return {id,secret};
 }
 function redirect(status:string,extra:Record<string,string>={}){
@@ -73,12 +77,12 @@ async function getJson(url:string,token:string){
 
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:H});
-  const url=new URL(req.url);const cfg=oauthConfig();
+  const url=new URL(req.url);
+  const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false}});
   if(req.method==="GET"&&url.searchParams.get("health")==="1"){
+    const cfg = await oauthConfig(admin);
     return out({ok:true,configured:Boolean(cfg.id.value&&cfg.secret.value),app_id_configured:Boolean(cfg.id.value),app_secret_configured:Boolean(cfg.secret.value),app_id_env:cfg.id.name||null,app_secret_env:cfg.secret.name||null,redirect_uri:redirectUri()});
   }
-
-  const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false}});
 
   if(req.method==="POST"){
     const bearer=req.headers.get("Authorization")?.replace(/^Bearer\s+/i,"")||"";
@@ -112,6 +116,7 @@ Deno.serve(async(req:Request)=>{
         if((count||0)>=2)return out({error:"instagram_daughter_limit",user_message:"As duas vagas de contas filhas já estão vinculadas."},409);
       }
     }
+    const cfg = await oauthConfig(admin);
     if(!cfg.id.value||!cfg.secret.value)return out({error:"instagram_oauth_not_configured",user_message:"Configure o Instagram App ID e App Secret no servidor."},503);
 
     const state=await makeState({uid:a.user.id,sid:sessionId,exp:Date.now()+10*60*1000,nonce:crypto.randomUUID(),reconnect_account_id:reconnectId||null,mother_id:motherId||null,destination});
@@ -133,12 +138,13 @@ Deno.serve(async(req:Request)=>{
   const complete=(status:string,extra:Record<string,string>={})=>redirect(status,{...extra,destination:returnPages.has(state.destination)?state.destination:"settings"});
   if(url.searchParams.has("error")||url.searchParams.has("error_reason"))return complete("cancelled");
   if(!code)return complete("error",{reason:"missing_code"});
-  if(!cfg.id.value||!cfg.secret.value)return complete("error",{reason:"oauth_not_configured"});
 
   try{
     const {data:member}=await admin.from("app_members").select("role,enabled").eq("user_id",state.uid).maybeSingle();
     if(!member?.enabled||member.role!=="admin"||!await activeSession(admin,state.uid,state.sid||""))return complete("error",{reason:"forbidden"});
 
+    const cfg = await oauthConfig(admin);
+    if(!cfg.id.value||!cfg.secret.value)return complete("error",{reason:"oauth_not_configured"});
     const form=new URLSearchParams({client_id:cfg.id.value,client_secret:cfg.secret.value,grant_type:"authorization_code",redirect_uri:redirectUri(),code});
     const tokenRes=await fetch("https://api.instagram.com/oauth/access_token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form,signal:AbortSignal.timeout(12000)});
     let short:any={};try{short=await tokenRes.json()}catch{}

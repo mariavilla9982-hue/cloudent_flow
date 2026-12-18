@@ -319,3 +319,8 @@ export async function genjutsuExecutionInputs(workflowId:string,videoFile:string
     {nodeId:'910',fieldName:'value',fieldValue:prompt}
   ]};
 }
+
+export async function geminiApiKey(admin:any){
+  const {data,error} = await admin.rpc("cloudent_provider_credentials",{p_provider:"gemini"});
+  return (!error && data?.api_key) || Deno.env.get("GEMINI_API_KEY") || "";
+}
