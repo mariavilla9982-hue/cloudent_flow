@@ -34,7 +34,7 @@ assert.equal((await sheetOptions(deps,owner)).length,2);
 assert.equal((await sheetOptions(deps,other)).length,0);
 assert.deepEqual(await readSavedSheet(deps,{},(await savedSheets(db,owner,"luma",first))[0],owner),bytes);
 const photo=await photoTicket(deps,owner,{source:"face_swap_photo",job_id:"c0688f6a-c096-4b91-963e-1c98b1306b3d",character_id:"luma",sheet_id:second,reference:file});
-assert.equal(photo.status,200);assert.equal(job.meta.character_sheet_id,second);assert.equal(job.meta.character_name,"Luma");
+assert.equal(photo.status,200);assert.equal(job.meta.character_sheet_id,second);assert.equal(job.meta.fixed_photo_id,second,"legacy photo worker must not substitute selected sheet");assert.equal(job.meta.character_name,"Luma");
 assert.equal(job.meta.character_sheet_sha256,createHash("sha256").update(bytes).digest("hex"));
 assert.equal((await photoTicket(deps,other,{source:"face_swap_photo",job_id:"c0688f6a-c096-4b91-963e-1c98b1306b3d",character_id:"luma",sheet_id:second,reference:file})).status,409);
 const replacement=await add("Luma — Folha 01",first);assert.equal((await sheetOptions(deps,owner)).length,2);
