@@ -19,12 +19,14 @@
 `;
   const sources={faceSwap:'face_swap_natural',upscale:'upscale_manual',faceSwapPhoto:'face_swap_photo'};
   const titles={faceSwap:'Produção automática',upscale:'Upscale de imagem',faceSwapPhoto:'Face Swap de imagem'};
+  const neonSheets=()=>typeof NEON_BACKEND!=='undefined'&&NEON_BACKEND;
   const characters=[{id:'jujuh',name:'Jujuh'},{id:'sahry_japah',name:'Sahry japah'},{id:'sahry_gravida',name:'Sahry grávida'}];
-  const photoCharacters=[...characters.filter(c=>['jujuh','sahry_japah'].includes(c.id)),{id:'custom',name:'Modelo personalizada'}];
+  const photoCharacters=[...characters.filter(c=>['jujuh','sahry_japah','luma'].includes(c.id)),{id:'custom',name:'Modelo personalizada'}];
   function photoSelection(root,d){
     const custom=d?.character==='custom',box=root.querySelector('[data-custom-model]');
     box.hidden=!custom;
     const input=box.querySelector('input');input.disabled=!custom;input.required=custom&&!d?.original;
+    syncSheetChoices(root,d,true);
     root.querySelector('[data-character-count]').textContent=custom?'Envie a foto da modelo que você quer usar.':d?.character?'Folha selecionada: '+photoCharacters.find(c=>c.id===d.character).name:'Escolha uma modelo.';
   }
   let characterRequest=null,photoOptionsRequest=null;
@@ -47,10 +49,10 @@
   function workflowSelector(d){
     return '<label class="pipeline-workflow"><b>Workflow após Face Swap</b><select name="video_workflow" '+(d.workflowLocked?'disabled':'')+'>'+videoWorkflows.map(w=>'<option value="'+w.key+'" '+((d.workflow||defaultVideoWorkflow)===w.key?'selected':'')+'>'+w.label+'</option>').join('')+'</select><small>A foto gerada no Face Swap segue diretamente para o vídeo.'+(d.workflowLocked?' Escolha fixada neste envio.':'')+'</small></label>';
   }
-  function lockWorkflows(root){for(const entry of drafts.faceSwap?.entries||[]){const select=root.querySelector('[data-entry="'+entry.id+'"] select');if(select&&entry.workflowLocked)select.disabled=true;}}
+  function lockWorkflows(root){for(const entry of drafts.faceSwap?.entries||[]){if(entry.workflowLocked)for(const el of (root.querySelectorAll?.('[data-entry="'+entry.id+'"] select,[data-entry="'+entry.id+'"] input')||[]))el.disabled=true;}}
   function characterSelector(photo=false){
     const choices=photo?photoCharacters:characters;
-    return '<fieldset class="pipeline-characters"><legend>'+(photo?'Foto da modelo · escolha a personagem':'Para qual modelo é este vídeo?')+'</legend><p>'+(photo?'Use uma folha salva ou envie a foto de outra modelo.':'Selecione uma, duas ou as três. Cada modelo escolhida gera um vídeo separado.')+'</p><div class="pipeline-character-grid">'+choices.map(c=>'<label class="pipeline-character"><input type="'+(photo?'radio':'checkbox')+'" name="character" value="'+c.id+'" '+(photo?'required':'')+'>'+(c.id==='custom'?'<small>Enviar minha foto</small>':'<img data-character-preview="'+c.id+'" alt="Folha de '+c.name+'" hidden>')+'<strong>'+c.name+'</strong>'+(c.id==='custom'?'':'<a data-character-open="'+c.id+'" target="_blank" rel="noopener" hidden>Abrir folha ↗</a>')+'</label>').join('')+'</div><p data-character-count>'+(photo?'Escolha uma modelo.':'Escolha pelo menos uma modelo.')+'</p></fieldset>';
+    return '<fieldset class="pipeline-characters"><legend>'+(photo?'Foto da modelo · escolha a personagem':'Para qual modelo é este vídeo?')+'</legend><p>'+(photo?'Use uma folha salva ou envie a foto de outra modelo.':'Escolha as personagens. Cada personagem selecionada gera um vídeo separado.')+'</p><div class="pipeline-character-grid">'+choices.map(c=>'<label class="pipeline-character"><input type="'+(photo?'radio':'checkbox')+'" name="character" value="'+c.id+'" '+(photo?'required':'')+'>'+(c.id==='custom'?'<small>Enviar minha foto</small>':'<img data-character-preview="'+c.id+'" alt="Folha de '+c.name+'" hidden>')+'<strong>'+c.name+'</strong>'+(c.id==='custom'?'':'<a data-character-open="'+c.id+'" target="_blank" rel="noopener" hidden>Abrir folha ↗</a>')+'</label>').join('')+'</div><p data-character-count>'+(photo?'Escolha uma modelo.':'Escolha pelo menos uma modelo.')+'</p></fieldset>';
   }
   style.textContent+='.pipeline-characters{border:1px solid #333;border-radius:12px;padding:16px;min-width:0}.pipeline-characters p{font-size:12px;color:#aaa}.pipeline-character-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.pipeline-character{border:1px solid #333;border-radius:10px;padding:10px;cursor:pointer;font-size:12px;align-content:start}.pipeline-character:has(input:checked){border-color:#fff;background:#202020}.pipeline-character img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#111;border-radius:6px}.pipeline-character input{width:18px;height:18px;accent-color:#fff}.pipeline-character a{font-size:10px;color:#bbb}.pipeline-character-tag{display:inline-block;border:1px solid #555;padding:4px 8px;border-radius:6px;font-size:10px;margin-bottom:10px}@media(max-width:420px){.pipeline-character-grid{gap:6px}.pipeline-character{padding:7px;font-size:11px}}';
   style.textContent+='[data-custom-model][hidden]{display:none!important}.pipeline-character small{color:#aaa;font-size:11px}.pipeline-workflow{display:grid;gap:8px}.pipeline-workflow select{width:100%;min-height:44px;border:1px solid #444;border-radius:10px;background:#111;color:#eee;padding:10px;font:inherit}.pipeline-workflow small{color:#aaa;font-size:12px}';
@@ -98,6 +100,60 @@
           document.createTextNode("Não foi possível carregar as folhas: "+err.message));
     }
   }
+  let sheets=[],sheetLibraryRequest=null;
+  const imageTypes=['image/jpeg','image/png','image/webp'];
+  function safeImage(f){return f&&imageTypes.includes(f.type)&&f.size>0&&f.size<=10*1024*1024;}
+  function sheetManager(){
+    if(!neonSheets())return '';
+    return '<details class="pipeline-sheet-manager" data-sheet-manager><summary>Gerenciar folhas de personagem</summary><div class="pipeline-sheet-controls"><label>Personagem<select data-manager-character>'+characters.map(c=>'<option value="'+c.id+'">'+e(c.name)+'</option>').join('')+'</select></label><label>Referência<select data-manager-sheet><option value="">Nova folha</option></select></label><img data-manager-preview alt="Prévia da folha" hidden><label>Nome<input data-manager-label placeholder="Ex.: Luma — Folha 01" maxlength="100"></label><label>Arquivo<input data-manager-file type="file" accept="image/jpeg,image/png,image/webp"></label><div class="pipeline-sheet-actions"><button type="button" class="btn primary" data-sheet-save>Adicionar / substituir</button><button type="button" class="btn" data-sheet-delete>Excluir referência</button><button type="button" class="btn" data-sheet-reload>Atualizar</button></div><p data-sheet-status role="status"></p></div></details>';
+  }
+  style.textContent+=' .pipeline-sheet-manager{border:1px solid #333;background:#101010;padding:12px;border-radius:10px;margin-bottom:12px;font-size:12px}.pipeline-sheet-manager summary{cursor:pointer;font-weight:600}.pipeline-sheet-controls{display:grid;gap:10px;margin-top:12px}.pipeline-sheet-controls label,.pipeline-sheet-choice{display:grid;gap:6px}.pipeline-sheet-manager input,.pipeline-sheet-manager select,.pipeline-sheet-choice select,.pipeline-mode select{width:100%;min-width:0;background:#171717;color:#eee;border:1px solid #444;border-radius:6px;padding:8px;font:inherit}.pipeline-sheet-manager img,.pipeline-sheet-choice img{width:100%;max-height:170px;object-fit:contain;border-radius:8px;background:#171717}.pipeline-sheet-actions{display:flex;flex-wrap:wrap;gap:6px}.pipeline-sheet-choice{margin-top:8px}.pipeline-mode{display:grid;gap:8px}.pipeline-ready-photo img{max-width:100%;max-height:180px;object-fit:contain}.pipeline-character:has(.pipeline-sheet-choice img:not([hidden]))>img[data-character-preview]{display:none!important}.pipeline-sheet-choice[hidden],.pipeline-ready-photo[hidden],[data-auto-mode][hidden],[data-manager-preview][hidden]{display:none!important}';
+  function showManager(root,keep=''){
+    const manager=root.querySelector('[data-sheet-manager]');if(!manager)return;
+    const char=manager.querySelector('[data-manager-character]').value;
+    const select=manager.querySelector('[data-manager-sheet]');
+    select.innerHTML='<option value="">Nova folha</option>'+sheets.filter(x=>x.character_id===char).map(x=>'<option value="'+e(x.id)+'">'+e(x.label)+'</option>').join('');
+    if(sheets.some(x=>x.id===keep&&x.character_id===char))select.value=keep;
+    const item=sheets.find(x=>x.id===select.value),img=manager.querySelector('[data-manager-preview]');
+    img.hidden=!item;img.referrerPolicy='no-referrer';if(item)img.src=item.preview_url;else img.removeAttribute('src');
+    manager.querySelector('[data-manager-label]').value=item?.label||'';
+    manager.querySelector('[data-sheet-delete]').disabled=!item;
+  }
+  function syncSheetChoices(root,d,photo=false){
+    if(!neonSheets()||!root?.querySelectorAll)return;
+    for(const card of root.querySelectorAll('.pipeline-character')){
+      const input=card.querySelector('input[name=character]');if(!input||input.value==='custom')continue;
+      let box=card.querySelector('[data-sheet-choice]');
+      if(!box){box=document.createElement('div');box.className='pipeline-sheet-choice';box.dataset.sheetChoice=input.value;card.append(box);}
+      const current=photo?d?.sheet:d?.sheets?.[input.value];
+      const available=sheets.filter(x=>x.character_id===input.value);
+      box.hidden=!input.checked;
+      box.innerHTML='<select aria-label="Folha de '+e(input.value)+'" data-sheet-select="'+e(input.value)+'"><option value="">'+(input.value==='luma'?'Selecione uma folha':'Referência padrão')+'</option>'+available.map(x=>'<option value="'+e(x.id)+'">'+e(x.label)+'</option>').join('')+'</select><img alt="Prévia da folha selecionada" hidden>';
+      const select=box.querySelector('select');if(current)select.value=current;
+      const preview=box.querySelector('img'),chosen=available.find(x=>x.id===current);
+      if(chosen){preview.hidden=false;preview.referrerPolicy='no-referrer';preview.src=chosen.preview_url;}
+      if(current&&!chosen){select.insertAdjacentHTML('beforeend','<option value="'+e(current)+'" selected disabled>Referência indisponível · escolha outra</option>');}
+      if(d?.workflowLocked)select.disabled=true;
+    }
+  }
+  function syncAllSheets(root){
+    if(root.id==='faceSwapPhoto')syncSheetChoices(root,drafts.faceSwapPhoto,true);
+    else for(const entry of drafts.faceSwap?.entries||[])syncSheetChoices(root.querySelector('[data-entry="'+entry.id+'"]'),entry);
+  }
+  async function refreshSheets(root){
+    if(!neonSheets())return;
+    const uid=owner;
+    try{
+      if(!sheetLibraryRequest)sheetLibraryRequest=cloudFetch('?resource=character-sheets').finally(()=>{sheetLibraryRequest=null;});
+      const r=await sheetLibraryRequest;if(uid!==cloudSession?.user?.id||!root.isConnected)return;
+      sheets=r.sheets||[];showManager(root,root.querySelector('[data-manager-sheet]')?.value);syncAllSheets(root);
+    }catch(err){const el=root.querySelector('[data-sheet-status]');if(el)el.textContent='Não consegui carregar as folhas: '+err.message;}
+  }
+  function batchMode(d){
+    if(!neonSheets())return characterSelector()+workflowSelector(d);
+    const ready=d.mode==='ready';
+    return '<label class="pipeline-mode"><b>Modo de produção</b><select name="production_mode" '+(d.workflowLocked?'disabled':'')+'><option value="automatic" '+(!ready?'selected':'')+'>Face Swap automático</option><option value="ready" '+(ready?'selected':'')+'>Foto pronta · direto ao GENJUTSU 0</option></select></label><div data-auto-mode '+(ready?'hidden':'')+'>'+characterSelector()+workflowSelector(d)+'</div><div class="pipeline-ready-photo" '+(!ready?'hidden':'')+'><label>Foto pronta (JPG, PNG ou WebP)<input name="ready_photo" type="file" accept="image/jpeg,image/png,image/webp" '+(d.workflowLocked?'disabled':'')+'></label>'+(d.urls.ready?'<img alt="Foto pronta" src="'+e(d.urls.ready)+'">':'')+'<p class="muted">O vídeo e a foto seguem diretamente para o GENJUTSU 0, sem Face Swap.</p></div>';
+  }
   style.textContent+='[data-batch-list]{display:grid;gap:16px}.pipeline-upload-entry{border:1px solid #303030;background:#111;border-radius:12px;padding:14px;display:grid;gap:12px;min-width:0}.pipeline-upload-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.pipeline-upload-head strong{min-width:0;font-size:12px;overflow-wrap:anywhere}.pipeline-upload-head .btn{flex:none;font-size:11px}.pipeline-upload-entry [data-entry-status]{font-size:12px;color:#aaa;margin:0}@media(max-width:420px){.pipeline-upload-head{align-items:flex-start;flex-direction:column}.pipeline-upload-entry{padding:10px}}';
   const drafts={},busy=new Set(),previewCache=new Map(),viewFilters={},searchTerms={},resultCache=new Map();let jobs=[],loading=false,timer=null,generation=0,owner=cloudSession?.user?.id||'';
   function batchDraft(){return drafts.faceSwap||(drafts.faceSwap={id:crypto.randomUUID(),urls:{},entries:[]});}
@@ -107,7 +163,7 @@
     for(const f of files){
       if(!f.type.startsWith('video/')||!f.size||f.size>500*1024*1024){invalid.push(f.name);continue;}
       if(d.entries.some(x=>x.original.name===f.name&&x.original.size===f.size&&x.original.lastModified===f.lastModified))continue;
-      d.entries.push({id:crypto.randomUUID(),original:f,urls:{original:URL.createObjectURL(f)},characters:[],workflow:defaultVideoWorkflow,variantIds:{}});
+      d.entries.push({id:crypto.randomUUID(),original:f,urls:{original:URL.createObjectURL(f)},characters:[],sheets:{},mode:'automatic',workflow:defaultVideoWorkflow,variantIds:{}});
     }
     return invalid;
   }
@@ -141,9 +197,10 @@
   function drawBatch(root){
     const list=root.querySelector('[data-batch-list]');if(!list)return;
     const entries=drafts.faceSwap?.entries||[];
-    list.innerHTML=entries.map((d,i)=>'<article class="pipeline-upload-entry" data-entry="'+d.id+'"><div class="pipeline-upload-head"><div><strong>'+String(i+1).padStart(2,'0')+' · '+e(d.original.name)+'</strong><div class="studio-entry-tags">'+characters.filter(c=>d.characters.includes(c.id)).map(c=>'<span class="studio-model-tag" data-character="'+c.id+'">'+e(c.name)+'</span>').join('')+'</div></div><button type="button" class="btn" data-remove-entry="'+d.id+'" aria-label="Remover '+e(d.original.name)+'">Remover</button></div><video class="studio-entry-media" controls playsinline preload="none" src="'+e(d.urls.original)+'"></video>'+characterSelector()+workflowSelector(d)+'<p role="status" data-entry-status>'+e(d.error||'Aguardando envio')+'</p></article>').join('')||'<p class="muted">Adicione os vídeos. Escolha uma ou mais modelos para cada arquivo.</p>';
+    list.innerHTML=entries.map((d,i)=>'<article class="pipeline-upload-entry" data-entry="'+d.id+'"><div class="pipeline-upload-head"><div><strong>'+String(i+1).padStart(2,'0')+' · '+e(d.original.name)+'</strong><div class="studio-entry-tags">'+characters.filter(c=>d.characters.includes(c.id)).map(c=>'<span class="studio-model-tag" data-character="'+c.id+'">'+e(c.name)+'</span>').join('')+'</div></div><button type="button" class="btn" data-remove-entry="'+d.id+'" aria-label="Remover '+e(d.original.name)+'">Remover</button></div><video class="studio-entry-media" controls playsinline preload="none" src="'+e(d.urls.original)+'"></video>'+batchMode(d)+'<p role="status" data-entry-status>'+e(d.error||'Aguardando envio')+'</p></article>').join('')||'<p class="muted">Adicione os vídeos. Escolha uma ou mais modelos para cada arquivo.</p>';
     for(const d of entries){const row=list.querySelector('[data-entry="'+d.id+'"]');for(const c of row.querySelectorAll('input[name=character]'))c.checked=d.characters.includes(c.value);row.querySelector('[data-character-count]').textContent=d.characters.length?d.characters.length+' vídeo(s) serão gerados para este arquivo.':'Escolha pelo menos uma modelo.';}
     if(entries.length)loadCharacters(list);
+    syncAllSheets(root);
     const count=root.querySelector('[data-batch-count]');if(count)count.textContent=entries.length+' vídeo(s) selecionado(s)';
   }
   async function videoDuration(entry){
@@ -162,7 +219,7 @@
     const d=drafts.faceSwap,entries=d?.entries||[],uid=owner;
     error.textContent='';
     if(!entries.length){error.textContent='Selecione os vídeos.';return;}
-    const missing=entries.find(x=>!x.characters.length);if(missing){error.textContent='Escolha pelo menos uma modelo para '+missing.original.name+'.';return;}
+    const missing=entries.find(x=>x.mode==='ready'?!x.readyPhoto:!x.characters.length||x.characters.some(c=>c==='luma'&&!x.sheets?.[c]));if(missing){error.textContent='Escolha a personagem e sua folha, ou envie a foto pronta para '+missing.original.name+'.';return;}
     busy.add('faceSwap');form.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);
     const submitButton=form.querySelector('button[type=submit]');if(submitButton)submitButton.setAttribute?.('aria-busy','true');
     let completed=0,failures=0;
@@ -174,16 +231,27 @@
           if(uid!==cloudSession?.user?.id)throw new Error('Sessão alterada; selecione os vídeos novamente.');
           status.textContent='Vídeo '+(index+1)+' de '+entries.length+' · '+entry.original.name;
           if(row)row.textContent='Extraindo primeiro frame e preparando envio…';
-          const genjutsu=(entry.workflow||defaultVideoWorkflow)==='genjutsu';
+          const genjutsu=entry.mode==='ready'||(entry.workflow||defaultVideoWorkflow)==='genjutsu';
           if((genjutsu||(entry.workflow||defaultVideoWorkflow)==='genjutsu_v3')&&(!['video/mp4','video/webm','video/quicktime'].includes(entry.original.type)||entry.original.size>30*1024*1024))throw new Error('GENJUTSU: use MP4, WebM ou MOV de até 30 MiB.');
           const seconds=genjutsu?await videoDuration(entry):null;
           entry.workflowLocked=true;lockWorkflows(root);
+          if(neonSheets()&&entry.mode==='ready'){
+            if(!safeImage(entry.readyPhoto))throw new Error('Selecione uma foto pronta válida de até 10 MB.');
+            const id=entry.variantIds.ready||(entry.variantIds.ready=crypto.randomUUID());
+            const ticket=await request('image-pipeline-ticket',{source:sources.faceSwap,job_id:id,workflow_key:'genjutsu',input_mode:'manual_frame',duration_seconds:await videoDuration(entry),original:describe(entry.original),reference:describe(entry.readyPhoto)});
+            if(!ticket.registered){
+              await Promise.all([uploadFaceSwapPart(ticket.original,entry.original,()=>{}),uploadFaceSwapPart(ticket.reference,entry.readyPhoto,()=>{})]);
+              if(uid!==cloudSession?.user?.id)throw new Error('Sessão alterada durante o envio.');
+              await request('image-pipeline-complete',{job_id:ticket.job_id});
+            }
+            entry.sent=true;entry.error='';completed++;if(row)row.textContent='Foto pronta encaminhada ao GENJUTSU.';continue;
+          }
           entry.reference=entry.reference||new File([await extractFirstFrameBlob(entry.urls.original)],'primeiro-frame.jpg',{type:'image/jpeg'});
           for(const c of characters.filter(c=>entry.characters.includes(c.id))){
             if(uid!==cloudSession?.user?.id)throw new Error('Sessão alterada durante o envio.');
-            const variant=(entry.workflow||defaultVideoWorkflow)+':'+c.id;const id=entry.variantIds[variant]||(entry.variantIds[variant]=crypto.randomUUID());
+            const variant=(entry.workflow||defaultVideoWorkflow)+':'+c.id+(entry.sheets?.[c.id]?':'+entry.sheets[c.id]:'');const id=entry.variantIds[variant]||(entry.variantIds[variant]=crypto.randomUUID());
             if(row)row.textContent='Preparando upload para '+c.name+'…';
-            const ticket=await request('image-pipeline-ticket',{source:sources.faceSwap,job_id:id,character_id:c.id,workflow_key:entry.workflow||defaultVideoWorkflow,...(genjutsu?{duration_seconds:seconds}:{}),original:describe(entry.original),reference:describe(entry.reference)});
+            const ticket=await request('image-pipeline-ticket',{source:sources.faceSwap,job_id:id,character_id:c.id,...(entry.sheets?.[c.id]?{sheet_id:entry.sheets[c.id]}:{}),workflow_key:entry.workflow||defaultVideoWorkflow,...(genjutsu?{duration_seconds:seconds}:{}),original:describe(entry.original),reference:describe(entry.reference)});
             if(!ticket.registered){
               const total=entry.original.size+(ticket.same_input?0:entry.reference.size);
               let sentVideo=0,sentFrame=0,lastPaint=0;
@@ -214,7 +282,7 @@
   }
   function resetOwner(){
     const id=cloudSession?.user?.id||'';if(id===owner)return;
-    owner=id;generation++;jobs=[];previewCache.clear();resultCache.clear();characterRequest=null;photoOptionsRequest=null;pinnedPhotoIds.clear();
+    owner=id;generation++;jobs=[];previewCache.clear();resultCache.clear();characterRequest=null;photoOptionsRequest=null;pinnedPhotoIds.clear();sheets=[];sheetLibraryRequest=null;
     for(const url of characterPreviewUrls.values())if(url?.startsWith("blob:"))URL.revokeObjectURL(url);
     characterPreviewUrls.clear();
     for(const key of Object.keys(viewFilters))delete viewFilters[key];for(const key of Object.keys(searchTerms))delete searchTerms[key];
@@ -279,6 +347,7 @@
     if(m.provider_queue_waiting&&!j.runninghub_task_id&&j.status==='waiting')return 'Aguardando vaga no RunningHub';
     if(j.production?.status==='ready')return 'Vídeo pronto';
     if(pipelineStatus(j)==='ready')return m.source==='face_swap_natural'?'Vídeo pronto':'Imagem pronta';
+    if(m.input_mode==='manual_frame'&&j.production){return 'Foto pronta · GENJUTSU '+({running:'gerando vídeo',queued:'na fila',failed:'com falha',cancelled:'cancelado'}[j.production.status]||'aguardando');}
     if(m.neon_photo&&m.video_workflow?.key==='genjutsu'&&m.stage==='control_motion'){
       const next={running:'gerando vídeo',queued:'na fila do RunningHub',uploading:'enviando ao RunningHub',failed:'com falha',cancelled:'cancelado'}[j.production?.status]||'aguardando na fila';
       return 'Face Swap concluído · GENJUTSU '+next;
@@ -288,7 +357,7 @@
   }
   function queueState(j){
     if(j.meta?.video_workflow?.key==='genjutsu_v3'&&j.meta?.pipeline_status==='CONTROL_MOTION_RUNNING')return false;
-    const p=j.meta?.stage==='control_motion'?j.production:null;
+    const p=['control_motion','motion'].includes(j.meta?.stage)?j.production:null;
     const status=p?.status||j.status;
     return !['failed','ready','cancelled'].includes(status)&&(
       ['waiting','motion_waiting','queued'].includes(status)||p?.meta?.provider_queue_waiting===true||j.meta?.stage!=='control_motion'&&j.meta?.provider_queue_waiting===true);
@@ -297,7 +366,7 @@
     const m=j.meta||{},ready=pipelineStatus(j)==='ready';
     const natural=m.source==='face_swap_natural',manual=m.source==='upscale_manual';
     const steps=[{key:'upload',name:manual?'Imagem':natural?'Upload':'Imagens',done:m.stage!=='upload'}];
-    if(!manual)steps.push({key:'face_swap',name:'Face Swap',done:!!m.face_swap_result});
+    if(!manual&&m.input_mode!=='manual_frame')steps.push({key:'face_swap',name:'Face Swap',done:!!m.face_swap_result});
     // Skip the Upscale step for V3 when no Upscale provider task was started.
     // Previously-started Upscale jobs retain their visible progress and history.
     const directV3=natural&&!m.upscale_result&&
@@ -383,26 +452,40 @@
     tickPipelineTimers();
   }
   function render(page){
-    resetOwner();if(page==='upscale'){showPage('faceSwap');return;}if(!sources[page])return;
+    resetOwner();if(neonSheets()&&!characters.some(c=>c.id==='luma')){const luma={id:'luma',name:'Luma'};characters.push(luma);photoCharacters.splice(photoCharacters.length-1,0,luma);}
+    if(page==='upscale'){showPage('faceSwap');return;}if(!sources[page])return;
     const root=document.getElementById(page);if(!root)return;
-    if(root.dataset.pipelineMounted==='12'){drawJobs();refresh();return;}
+    if(root.dataset.pipelineMounted==='12'){drawJobs();refresh();if(neonSheets())refreshSheets(root);return;}
     root.dataset.pipelineMounted='12';
     const photo=page==='faceSwapPhoto',natural=page==='faceSwap';
     const tabs='<nav class="studio-tabs" aria-label="Modo de produção">'+[['faceSwap','Produção automática'],['faceSwapPhoto','Apenas foto']].map(([id,label])=>'<button type="button" '+(id===page?'aria-current="page" ':'')+'class="btn '+(id===page?'primary':'')+'" data-mode="'+id+'">'+label+'</button>').join('')+'</nav>';
     const upload=(kind,title,help)=>'<div class="studio-form-inputs"><label class="studio-upload" '+(natural?'data-batch-drop':'')+'><input name="'+kind+'" type="file" accept="'+(natural?'video/*':'image/jpeg,image/png,image/webp')+'" '+(natural?'multiple':photo&&kind==='original'?'':'required')+'><span><b>'+title+'</b><small>'+help+'</small>'+(natural?'<small data-drop-hint hidden>Solte os vídeos aqui</small>':'')+'</span><span class="studio-upload-action">Escolher '+(natural?'vídeos':'foto')+'</span><div data-preview="'+kind+'"></div></label><button class="btn" type="button" data-remove="'+kind+'">Remover '+(kind==='reference'?'foto alvo':natural?'vídeos':'imagem')+'</button></div>';
     root.classList?.add('studio-page');
-    root.innerHTML='<div class="face-swap-shell">'+(window.CloudentPoints?.header()||'')+'<div class="studio-page-header"><div><span class="studio-eyebrow">FACE SWAP</span><h2>'+titles[page]+'</h2><p>'+(natural?'Envie seus vídeos e escolha uma ou mais modelos para cada arquivo.':photo?'Escolha a modelo e a foto alvo. Compare o original com a imagem final.':'Melhore a imagem e confira a diferença antes de baixar.')+'</p></div></div>'+tabs+'<div class="'+(natural?'':'studio-image-workspace')+'"><div class="card studio-input-card"><form data-pipeline-form><div class="studio-form-inputs">'+(photo?characterSelector(true)+'<div data-custom-model hidden>'+upload('original','Foto da sua modelo','JPG, PNG ou WebP · até 10 MB. Esta foto define a identidade.')+'</div>':upload('original',natural?'Adicionar vídeos':photo?'Foto da modelo':'Imagem para upscale',natural?'Selecione vários arquivos de uma vez.':photo?'Modelo fixada ou uma foto enviada por você.':'JPG, PNG ou WebP'))+(photo?upload('reference','Foto alvo','Envie apenas a foto de referência onde a personagem será aplicada.'):'')+'</div>'+(natural?'<div data-batch-list></div>':'')+'<div class="studio-submit-bar"><small '+(natural?'data-batch-count':'')+'>'+(natural?'0 vídeos selecionados':'A tarefa roda no servidor. Volte a esta aba para carregar o resultado.')+'</small><button class="btn primary" type="submit">'+(natural?'Iniciar produção':photo?'Gerar imagem':'Iniciar upscale')+'</button></div><p role="status" data-pipeline-status></p><p role="alert" data-pipeline-error></p></form></div>'+(natural?'':'<aside class="card studio-result-dock"><h3>Comparar resultado</h3><div data-studio-result><div class="studio-empty"><span>↔</span><b>Antes e depois, no mesmo lugar</b><p>Abra um resultado concluído abaixo para comparar arrastando a linha central.</p></div></div></aside>')+'</div><div class="studio-queue-head"><h3>'+(natural?'Fila de produção':'Resultados recentes')+'</h3><button class="btn" type="button" data-refresh>Atualizar</button></div><div class="studio-filters" aria-label="Filtrar resultados">'+[['all','Todos'],['active','Em produção'],['ready','Prontos'],['failed','Erro']].map(([key,label])=>'<button type="button" class="btn" data-filter="'+key+'" aria-pressed="'+((viewFilters[page]||'all')===key)+'">'+label+'</button>').join('')+'<input type="search" data-pipeline-search aria-label="Buscar por nome ou modelo" placeholder="Buscar vídeo ou modelo" value="'+e(searchTerms[page]||'')+'"></div><div class="'+(natural?'studio-queue-workspace':'')+'"><div class="face-swap-jobs" data-pipeline-jobs></div>'+(natural?'<aside class="card studio-result-dock"><h3>Resultado selecionado</h3><div data-studio-result><div class="studio-empty"><span>▷</span><b>Confira imagem ou vídeo</b><p>Selecione Comparar imagem ou Ver resultado em um dos vídeos da fila.</p></div></div></aside>':'')+'</div></div>';
+    root.innerHTML='<div class="face-swap-shell">'+(window.CloudentPoints?.header()||'')+'<div class="studio-page-header"><div><span class="studio-eyebrow">FACE SWAP</span><h2>'+titles[page]+'</h2><p>'+(natural?'Envie seus vídeos e escolha uma ou mais modelos para cada arquivo.':photo?'Escolha a modelo e a foto alvo. Compare o original com a imagem final.':'Melhore a imagem e confira a diferença antes de baixar.')+'</p></div></div>'+tabs+'<div class="'+(natural?'':'studio-image-workspace')+'"><div class="card studio-input-card">'+sheetManager()+'<form data-pipeline-form><div class="studio-form-inputs">'+(photo?characterSelector(true)+'<div data-custom-model hidden>'+upload('original','Foto da sua modelo','JPG, PNG ou WebP · até 10 MB. Esta foto define a identidade.')+'</div>':upload('original',natural?'Adicionar vídeos':photo?'Foto da modelo':'Imagem para upscale',natural?'Selecione vários arquivos de uma vez.':photo?'Modelo fixada ou uma foto enviada por você.':'JPG, PNG ou WebP'))+(photo?upload('reference','Foto alvo','Envie apenas a foto de referência onde a personagem será aplicada.'):'')+'</div>'+(natural?'<div data-batch-list></div>':'')+'<div class="studio-submit-bar"><small '+(natural?'data-batch-count':'')+'>'+(natural?'0 vídeos selecionados':'A tarefa roda no servidor. Volte a esta aba para carregar o resultado.')+'</small><button class="btn primary" type="submit">'+(natural?'Iniciar produção':photo?'Gerar imagem':'Iniciar upscale')+'</button></div><p role="status" data-pipeline-status></p><p role="alert" data-pipeline-error></p></form></div>'+(natural?'':'<aside class="card studio-result-dock"><h3>Comparar resultado</h3><div data-studio-result><div class="studio-empty"><span>↔</span><b>Antes e depois, no mesmo lugar</b><p>Abra um resultado concluído abaixo para comparar arrastando a linha central.</p></div></div></aside>')+'</div><div class="studio-queue-head"><h3>'+(natural?'Fila de produção':'Resultados recentes')+'</h3><button class="btn" type="button" data-refresh>Atualizar</button></div><div class="studio-filters" aria-label="Filtrar resultados">'+[['all','Todos'],['active','Em produção'],['ready','Prontos'],['failed','Erro']].map(([key,label])=>'<button type="button" class="btn" data-filter="'+key+'" aria-pressed="'+((viewFilters[page]||'all')===key)+'">'+label+'</button>').join('')+'<input type="search" data-pipeline-search aria-label="Buscar por nome ou modelo" placeholder="Buscar vídeo ou modelo" value="'+e(searchTerms[page]||'')+'"></div><div class="'+(natural?'studio-queue-workspace':'')+'"><div class="face-swap-jobs" data-pipeline-jobs></div>'+(natural?'<aside class="card studio-result-dock"><h3>Resultado selecionado</h3><div data-studio-result><div class="studio-empty"><span>▷</span><b>Confira imagem ou vídeo</b><p>Selecione Comparar imagem ou Ver resultado em um dos vídeos da fila.</p></div></div></aside>':'')+'</div></div>';
     if(natural)bindDesktopDrop(root);
     root.oninput=evt=>{if(evt.target.hasAttribute('data-pipeline-search')){searchTerms[page]=evt.target.value;drawJobs();}};
     root.onchange=evt=>{
       if(busy.has(page))return;
-      if(page==='faceSwap'&&evt.target.name==='original'){selectBatchFiles(root,[...evt.target.files]);evt.target.value='';return;}
+      const manager=evt.target.closest('[data-sheet-manager]');
+      if(manager){if(evt.target.hasAttribute('data-manager-character'))showManager(root);else if(evt.target.hasAttribute('data-manager-sheet'))showManager(root,evt.target.value);return;}
+      if(evt.target.hasAttribute('data-sheet-select')){
+        if(photo){const d=drafts[page];if(!d)return;d.sheet=evt.target.value;d.variantIds={};syncSheetChoices(root,d,true);}
+        else {const entry=drafts.faceSwap?.entries?.find(x=>x.id===evt.target.closest('[data-entry]')?.dataset.entry);if(entry&&!entry.workflowLocked){entry.sheets[evt.target.dataset.sheetSelect]=evt.target.value;syncSheetChoices(evt.target.closest('[data-entry]'),entry);}}
+        return;
+      }
+      if(page==='faceSwap'&&['production_mode','ready_photo'].includes(evt.target.name)){
+        const entry=drafts.faceSwap?.entries?.find(x=>x.id===evt.target.closest('[data-entry]')?.dataset.entry);if(!entry||entry.workflowLocked)return;
+        if(evt.target.name==='production_mode'){entry.mode=evt.target.value;entry.workflow=defaultVideoWorkflow;drawBatch(root);}
+        else {const f=evt.target.files?.[0];if(!safeImage(f)){root.querySelector('[data-pipeline-error]').textContent='Use JPG, PNG ou WebP de até 10 MB.';evt.target.value='';return;}if(entry.urls.ready)URL.revokeObjectURL(entry.urls.ready);entry.readyPhoto=f;entry.urls.ready=URL.createObjectURL(f);drawBatch(root);}
+        return;
+      }
+      if(page==='faceSwap' &&evt.target.name==='original'){selectBatchFiles(root,[...evt.target.files]);evt.target.value='';return;}
       if(page==='faceSwap'&&evt.target.name==='video_workflow'){const entry=drafts.faceSwap?.entries?.find(x=>x.id===evt.target.closest('[data-entry]')?.dataset.entry);if(!entry)return;if(entry.workflowLocked){evt.target.value=entry.workflow||defaultVideoWorkflow;return;}if(videoWorkflows.some(w=>w.key===evt.target.value))entry.workflow=evt.target.value;return;}
       if(page==='faceSwap'&&evt.target.name==='character'){
-        const entry=drafts.faceSwap?.entries?.find(x=>x.id===evt.target.closest('[data-entry]')?.dataset.entry);if(!entry)return;const row=evt.target.closest('[data-entry]');entry.characters=[...row.querySelectorAll('input[name=character]:checked')].map(x=>x.value);const tags=row.querySelector('.studio-entry-tags');if(tags)tags.innerHTML=characters.filter(c=>entry.characters.includes(c.id)).map(c=>'<span class="studio-model-tag" data-character="'+c.id+'">'+e(c.name)+'</span>').join('');row.querySelector('[data-character-count]').textContent=entry.characters.length?entry.characters.length+' vídeo(s) serão gerados para este arquivo.':'Escolha pelo menos uma modelo.';return;
+        const entry=drafts.faceSwap?.entries?.find(x=>x.id===evt.target.closest('[data-entry]')?.dataset.entry);if(!entry)return;const row=evt.target.closest('[data-entry]');entry.characters=[...row.querySelectorAll('input[name=character]:checked')].map(x=>x.value);const tags=row.querySelector('.studio-entry-tags');if(tags)tags.innerHTML=characters.filter(c=>entry.characters.includes(c.id)).map(c=>'<span class="studio-model-tag" data-character="'+c.id+'">'+e(c.name)+'</span>').join('');syncSheetChoices(row,entry);row.querySelector('[data-character-count]').textContent=entry.characters.length?entry.characters.length+' vídeo(s) serão gerados para este arquivo.':'Escolha pelo menos uma modelo.';return;
       }
       if(evt.target.name==='character'){
-        const d=drafts[page]||(drafts[page]={id:crypto.randomUUID(),urls:{}});d.character=evt.target.value;d.id=crypto.randomUUID();d.variantIds={};
+        const d=drafts[page]||(drafts[page]={id:crypto.randomUUID(),urls:{}});d.character=evt.target.value;d.sheet='';d.id=crypto.randomUUID();d.variantIds={};
         photoSelection(root,d);return;
       }
       const f=evt.target.files?.[0];if(!f)return;
@@ -419,6 +502,28 @@
       b.setAttribute('aria-busy','true');
       try{
         if(busy.has(page)&&b.closest('form'))return;
+        if(b.closest('[data-sheet-manager]')){
+          if(busy.has(page))return;
+          const manager=b.closest('[data-sheet-manager]'),status=manager.querySelector('[data-sheet-status]'),uid=owner;
+          if(b.hasAttribute('data-sheet-reload'))return await refreshSheets(root);
+          const selected=manager.querySelector('[data-manager-sheet]').value;
+          if(b.hasAttribute('data-sheet-delete')){
+            if(!selected||!confirm('Excluir esta folha da biblioteca? Produções já enviadas não serão alteradas.'))return;
+            await request('character-sheet-delete',{id:selected});status.textContent='Referência excluída.';await refreshSheets(root);return;
+          }
+          if(b.hasAttribute('data-sheet-save')){
+            const file=manager.querySelector('[data-manager-file]').files?.[0],label=manager.querySelector('[data-manager-label]').value.trim(),key=manager.querySelector('[data-manager-character]').value;
+            if(!safeImage(file)||!label)throw new Error('Informe um nome e uma imagem válida de até 10 MB.');
+            if(selected&&!confirm('Substituir a folha selecionada? Produções anteriores serão preservadas.'))return;
+            status.textContent='Salvando referência…';
+            const ticket=await request('character-sheet-ticket',{character_id:key,label,file:{name:file.name,type:file.type,size:file.size},replaces_id:selected||null});
+            await uploadFaceSwapPart(ticket.upload,file,()=>{});
+            if(uid!==cloudSession?.user?.id)throw new Error('Sessão alterada.');
+            await request('character-sheet-confirm',{id:ticket.id});status.textContent='Folha salva com sucesso.';
+            manager.querySelector('[data-manager-file]').value='';await refreshSheets(root);showManager(root,ticket.id);return;
+          }
+          return;
+        }
         if(b.dataset.removeEntry){const d=drafts.faceSwap,entry=d?.entries?.find(x=>x.id===b.dataset.removeEntry);if(entry){Object.values(entry.urls).forEach(url=>URL.revokeObjectURL(url));d.entries=d.entries.filter(x=>x!==entry);drawBatch(root);}return;}
         if(page==='faceSwap'&&b.dataset.remove==='original'){for(const entry of drafts.faceSwap?.entries||[])Object.values(entry.urls).forEach(url=>URL.revokeObjectURL(url));if(drafts.faceSwap)drafts.faceSwap.entries=[];drawBatch(root);return;}
         if(b.dataset.mode){if(busy.has(page))return;showPage(b.dataset.mode);return;}
@@ -456,10 +561,11 @@
           await refresh();
         }
         if(b.dataset.calendar){await loadProductionData();await openProductionScheduleModal(b.dataset.calendar,1);}
-      }catch(err){root.querySelector('[data-pipeline-error]').textContent=err.message;}finally{if(b.isConnected){b.disabled=false;b.removeAttribute('aria-busy');}}
+      }catch(err){(b.closest('[data-sheet-manager]')?.querySelector('[data-sheet-status]')||root.querySelector('[data-pipeline-error]')).textContent=err.message;}finally{if(b.isConnected){b.disabled=false;b.removeAttribute('aria-busy');}}
     };
     if(photo){loadCharacters(root);const d=drafts[page];if(d?.character)root.querySelector('input[value="'+d.character+'"]').checked=true;photoSelection(root,d);for(const k of ['original','reference'])if(d?.[k]){const preview=root.querySelector('[data-preview="'+k+'"]');preview.innerHTML='<img alt="Imagem selecionada" style="max-width:100%;max-height:220px">';preview.firstChild.src=d.urls[k];}}
     if(natural)drawBatch(root);
+    if(neonSheets()){refreshSheets(root);root.querySelector('[data-sheet-manager]')?.addEventListener('toggle',evt=>{if(evt.target.open)refreshSheets(root);});}
     drawJobs();refresh();
     if(!timer)timer=setInterval(()=>{resetOwner();if(sources[currentPage]&&cloudSession&&!document.hidden)refresh();else if(!cloudSession){jobs=[];generation++;}},8000);
   }
@@ -469,7 +575,7 @@
     const form=root.querySelector('form'),button=form.querySelector('button'),status=form.querySelector('[data-pipeline-status]'),error=form.querySelector('[data-pipeline-error]');
     form.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);error.textContent='';form.querySelector('button[type=submit]')?.setAttribute?.('aria-busy','true');
     try{
-      const submitOwner=owner,photo=page==='faceSwapPhoto';const d=drafts[page];if(photo){if(!photoCharacters.some(c=>c.id===d?.character))throw new Error('Escolha uma folha salva ou Modelo personalizada.');if(d.character==='custom'&&!d.original)throw new Error('Selecione a foto da sua modelo.');if(!d.reference)throw new Error('Selecione a foto alvo de referência.');}else if(!d?.original)throw new Error('Selecione o arquivo de entrada.');
+      const submitOwner=owner,photo=page==='faceSwapPhoto';const d=drafts[page];if(photo){if(!photoCharacters.some(c=>c.id===d?.character))throw new Error('Escolha uma folha salva ou Modelo personalizada.');if(d.character==='luma'&&!d.sheet)throw new Error('Cadastre e selecione uma folha da Luma.');if(d.character==='custom'&&!d.original)throw new Error('Selecione a foto da sua modelo.');if(!d.reference)throw new Error('Selecione a foto alvo de referência.');}else if(!d?.original)throw new Error('Selecione o arquivo de entrada.');
       if(page==='faceSwap'&&!(d.characters||[]).length)throw new Error('Escolha pelo menos uma modelo.');
       if(photo&&d.character!=='custom'&&photoOptionsRequest)await photoOptionsRequest;
       let reference=d.reference;
@@ -484,7 +590,7 @@
         if(submitOwner!==cloudSession?.user?.id)throw new Error('Sessão alterada; selecione os arquivos novamente.');
         const jobId=character?(d.variantIds[character.id]||(d.variantIds[character.id]=crypto.randomUUID())):d.id;
         status.textContent='Enviando '+(character?.name||'arquivos')+' · '+(completed+1)+' de '+selected.length+'…';
-        const ticket=await request('image-pipeline-ticket',{source:sources[page],job_id:jobId,character_id:character?.id,...(photo&&pinnedPhotoIds.get(character?.id)?{photo_id:pinnedPhotoIds.get(character.id)}:{}),original:photo&&d.character!=='custom'?null:describe(d.original),reference:reference?describe(reference):null});
+        const ticket=await request('image-pipeline-ticket',{source:sources[page],job_id:jobId,character_id:character?.id,...(photo&&d.sheet?{sheet_id:d.sheet}:photo&&pinnedPhotoIds.get(character?.id)?{photo_id:pinnedPhotoIds.get(character.id)}:{}),original:photo&&d.character!=='custom'?null:describe(d.original),reference:reference?describe(reference):null});
         if(!ticket.registered){
           if(!ticket.model_selected)await uploadFaceSwapPart(ticket.original,d.original,()=>{});
           if(!ticket.same_input)await uploadFaceSwapPart(ticket.reference,reference,()=>{});
@@ -495,7 +601,7 @@
       }
       status.textContent=selected.length+' envio(s) confirmado(s). O processamento continua automaticamente.';
       if(page==='faceSwapPhoto'){
-        if(d.urls.reference)URL.revokeObjectURL(d.urls.reference);delete d.urls.reference;delete d.reference;d.id=crypto.randomUUID();d.variantIds={};form.reset();root.querySelector('input[value="'+d.character+'"]').checked=true;root.querySelector('[data-preview="reference"]').replaceChildren();
+        if(d.urls.reference)URL.revokeObjectURL(d.urls.reference);delete d.urls.reference;delete d.reference;d.id=crypto.randomUUID();d.variantIds={};form.reset();root.querySelector('input[value="'+d.character+'"]').checked=true;root.querySelector('[data-preview="reference"]').replaceChildren();photoSelection(root,d);
       }else{
         Object.values(d.urls).forEach(url=>URL.revokeObjectURL(url));delete drafts[page];form.reset();root.querySelectorAll('[data-preview]').forEach(p=>p.replaceChildren());if(page==='faceSwap')root.querySelector('[data-character-count]').textContent='Escolha pelo menos uma modelo.';
       }
@@ -508,5 +614,6 @@
   if(sources[currentPage])render(currentPage);
   setInterval(tickPipelineTimers,1000);
 })();
+
 
 
