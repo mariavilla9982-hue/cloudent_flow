@@ -531,8 +531,11 @@
     if(!id||pendingActions.has(id)||pendingRetries.has(id))return;
     if(button.dataset.retry)return retryJobs([id]);
     pendingActions.add(id);
-    const label=button.textContent;button.disabled=true;button.setAttribute('aria-busy','true');const uid=owner,rev=revision;
-    button.textContent=button.dataset.download?'Baixando…':button.dataset.calendar?'Abrindo…':button.dataset.delete?'Excluindo…':button.dataset.stop?'Parando…':label;
+    // Keep media and icon children intact: setting textContent even to the old
+    // text destroys the thumbnail's img/video and preview shell.
+    const label=button.textContent,busyLabel=button.dataset.download?'Baixando…':button.dataset.calendar?'Abrindo…':button.dataset.stop?'Parando…':null;
+    button.disabled=true;button.setAttribute('aria-busy','true');const uid=owner,rev=revision;
+    if(busyLabel!==null&&!button.classList.contains?.('production-media-cell'))button.textContent=busyLabel;
     try{
       if(button.dataset.downloadFrame||button.dataset.downloadOriginal||button.dataset.useVideo||button.dataset.useFrame){
         const reuse=!!(button.dataset.useVideo||button.dataset.useFrame),video=!!(button.dataset.downloadOriginal||button.dataset.useVideo);
@@ -578,7 +581,7 @@
     }catch(error){if(uid===cloudSession?.user?.id&&rev===revision)message(error.message,true);}
     finally{
       if(rev===revision){
-        pendingActions.delete(id);button.disabled=false;button.textContent=label;button.removeAttribute('aria-busy');
+        pendingActions.delete(id);button.disabled=false;if(busyLabel!==null&&!button.classList.contains?.('production-media-cell'))button.textContent=label;button.removeAttribute('aria-busy');
         for(const row of root()?.querySelectorAll?.('[data-gen-job]')||[])if(row.dataset.genJob===id){
           for(const control of row.querySelectorAll('button[aria-busy="true"]')){control.disabled=false;control.removeAttribute('aria-busy');}
         }

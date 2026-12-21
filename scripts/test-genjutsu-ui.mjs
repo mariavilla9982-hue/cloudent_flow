@@ -110,6 +110,17 @@ assert(calls.some(c=>c.path.includes('image-pipeline-result')));assert.equal(mod
 const clickAction=(dataset)=>{const b=node();b.dataset=dataset;b.hasAttribute=()=>false;return section.onclick({target:{closest:()=>b}});};
 await clickAction({prompt:'existing'});assert.equal(modal.canvas.child.textContent,'subject_definitions: <script>alert(1)</script>');assert.equal(modal.canvas.child.className,'genjutsu-prompt-text');c.closeModal();
 await clickAction({preview:'existing'});assert(modal.isConnected);assert.equal(modal.canvas.child.savedSrc,'https://b2.test/result.mp4');
+// A real media-cell has children: textContent assignment removes them even when the text is unchanged.
+c.closeModal();
+const thumbnail=node();thumbnail.dataset={original:'existing'};thumbnail.hasAttribute=()=>false;thumbnail.classList.contains=k=>k==='production-media-cell';
+const imageChild={tagName:'IMG'};thumbnail.child=imageChild;
+let thumbnailText='';Object.defineProperty(thumbnail,'textContent',{get:()=>thumbnailText,set:value=>{thumbnailText=value;thumbnail.child=null;}});
+await section.onclick({target:{closest:()=>thumbnail}});
+assert.equal(thumbnail.child,imageChild,'opening original video must not erase its thumbnail');
+assert.equal(modal.canvas.child.savedSrc,'https://b2.test/original.mp4');
+c.closeModal();thumbnail.dataset={preview:'existing'};
+await section.onclick({target:{closest:()=>thumbnail}});
+assert.equal(thumbnail.child,imageChild,'opening result must not erase its thumbnail');
 const playing=modal.canvas.child;await c.window.CloudentGenjutsu.refresh();assert.equal(modal.canvas.child,playing);
 modal.onkeydown({key:'Escape',preventDefault(){}});assert.equal(modal,null);
 const cachedReads=calls.filter(x=>x.path.includes('image-pipeline-result')).length;
@@ -257,3 +268,4 @@ await c.window.CloudentGenjutsu.refresh();
 assert.match(nodes.get('[data-gen-jobs]').innerHTML,/data-calendar="controls"/);
 assert.equal(nodes.get('[data-gen-count]').textContent,'2 vídeo(s)');
 console.log('PASS deletion, priority and scheduled cards hidden immediately, on polling and reload; unscheduled results return');
+
