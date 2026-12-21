@@ -128,6 +128,7 @@
       const seconds=Math.max(0,Math.ceil((Number(el.dataset.genRetry)-Date.now())/1000));
       el.textContent=seconds?'Próxima tentativa do prompt em '+format(seconds):'Retomada do prompt pendente · aguardando o servidor';
     }
+    for(const el of root()?.querySelectorAll?.('[data-gen-node-start]')||[])el.textContent='Tempo observado no nó · '+format(Math.max(0,Math.floor(((Number(el.dataset.genNodeEnd)||Date.now())-Number(el.dataset.genNodeStart))/1000)));
     for(const el of root()?.querySelectorAll?.('[data-gen-wait]')||[])el.textContent='Espera · '+format(Math.max(0,Math.floor(((Number(el.dataset.genWaitEnd)||Date.now())-Number(el.dataset.genWait))/1000)));
     for(const el of root()?.querySelectorAll?.('[data-gen-start]')||[]){
       const seconds=Math.max(0,Math.floor(((Number(el.dataset.genEnd)||Date.now())-Number(el.dataset.genStart))/1000));
@@ -140,6 +141,21 @@
     return !job.meta?.dispatch_uncertain&&(job.meta?.stage==='control_motion'
       ?child?.status==='failed'&&child.genjutsu?.canRetry
       :job.status==='failed'&&job.meta?.provider_failed);
+  }
+  function telemetryMarkup(job){
+    const child=job.production,t=child?.genjutsu?.telemetry;
+    if(!t||t.taskId!==String(child?.runninghub_task_id||''))return child?.status==='running'?'<small class="genjutsu-node-progress">Aguardando eventos de nós do RunningHub…</small>':'';
+    const current=t.current,active=child.status==='running',observed=Date.parse(t.observedAt);
+    const fresh=Number.isFinite(observed)&&Date.now()-observed<90000;
+    const label=current?(active&&fresh?'Nó em execução: ':'Último nó observado: ')+'#'+current.id+(current.name?' · '+current.name:''):'';
+    const progress=current&&Number.isFinite(current.value)&&Number.isFinite(current.max)&&current.max>0&&current.value>=0&&current.value<=current.max;
+    const history=(Array.isArray(t.history)?t.history:[]).slice(-40).reverse();
+    return '<div class="genjutsu-node-telemetry" style="display:grid;gap:5px;font-size:11px;min-width:0">'+
+      (label?'<strong style="overflow-wrap:anywhere">'+e(label)+'</strong>':'')+
+      (progress?'<div class="production-progress genjutsu-track" role="progressbar" aria-label="Progresso real do nó" aria-valuemin="0" aria-valuemax="'+e(current.max)+'" aria-valuenow="'+e(current.value)+'"><i style="width:'+Math.round(100*current.value/current.max)+'%"></i></div><small>'+e(current.value)+'/'+e(current.max)+' · '+Math.round(100*current.value/current.max)+'% do nó</small>':'')+
+      (current?.startedAt?'<small data-gen-node-start="'+Date.parse(current.startedAt)+'" data-gen-node-end="'+(active&&fresh?0:observed)+'">Tempo observado no nó</small>':'')+
+      (history.length?'<details data-gen-node-history><summary>Histórico de nós ('+history.length+')</summary>'+history.map(n=>'<div style="overflow-wrap:anywhere;margin:4px 0">#'+e(n.id)+(n.name?' · '+e(n.name):'')+' · '+e(({executed:'Concluído',cached:'Cache',advanced:'Avançou',failed:'Falhou',interrupted:'Interrompido'})[n.state]||'Observado')+(n.startedAt&&n.endedAt?' · '+Math.max(0,Math.round((Date.parse(n.endedAt)-Date.parse(n.startedAt))/1000))+'s':'')+'</div>').join('')+'</details>':'')+
+      '</div>';
   }
   function drawJobs(){
     const section=root(),node=section?.querySelector('[data-gen-jobs]');if(!node)return;
@@ -192,7 +208,7 @@
         '<div class="gv3-showcase"><div class="gv3-feature"><button type="button" class="production-media-cell" '+(hasResult?'data-preview':'data-original')+'="'+id+'" aria-label="'+(hasResult?'Ver resultado':'Ver vídeo original')+' · Vídeo '+n+'" title="'+e(job.meta?.source_file_name||job.original_file_name)+'"><span class="production-media-preview-shell" '+(hasFrame||hasResult?'data-job-media="'+id+'"':'data-thumb-unavailable')+'><span class="genjutsu-preview-placeholder">'+(hasFrame||hasResult?'▶':'Sem prévia')+'</span></span></button></div>'+
         '<div class="gv3-showcase-controls"><div class="production-job-state">'+
         '<span class="production-status '+state+'" role="status">'+(activity?'<i class="genjutsu-activity" aria-hidden="true"></i>':'')+e(label)+'</span>'+
-        workflowMarkup(step,finished&&!cancelled,activity&&!validProgress,failed||cancelled||uncertain)+bar+detail+retryMarkup(job)+
+        workflowMarkup(step,finished&&!cancelled,activity&&!validProgress,failed||cancelled||uncertain)+bar+detail+telemetryMarkup(job)+retryMarkup(job)+
         '<div class="genjutsu-times">'+elapsedMarkup(job,finished||failed)+'</div>'+
         (error?'<em role="alert" title="'+e(error)+'">'+e(error)+'</em>':'')+'</div>'+
         '<div class="production-job-actions gv3-primary-actions"'+(hasResult||retry?'':' hidden')+'>'+(hasResult?'<button type="button" class="btn primary" data-preview="'+id+'">Ver vídeo</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
@@ -201,8 +217,11 @@
         '</div></div></div></article>';
     }).join('')||'<div class="production-empty"><b>Nenhum vídeo na fila</b><small>Adicione um vídeo e uma foto em Nova geração.</small></div>';
     if(markup===jobsMarkup&&node.innerHTML)return;
+    const expandedHistory=new Set([...node.querySelectorAll?.('[data-gen-node-history][open]')||[]].map(el=>el.closest?.('[data-gen-job]')?.dataset.genJob));
     const openMenu=node.querySelector?.('.genjutsu-more[open]')?.closest?.('[data-gen-job]')?.dataset.genJob;
-    jobsMarkup=markup;previewObserver?.disconnect();node.innerHTML=markup;tickElapsed();
+    jobsMarkup=markup;previewObserver?.disconnect();node.innerHTML=markup;
+    for(const row of node.querySelectorAll?.('[data-gen-job]')||[])if(expandedHistory.has(row.dataset.genJob)){const h=row.querySelector('[data-gen-node-history]');if(h)h.open=true;}
+    tickElapsed();
     if(openMenu){const details=node.querySelector?.('[data-gen-job="'+openMenu+'"] .genjutsu-more');if(details)details.open=true;}
     for(const row of node.querySelectorAll?.('[data-gen-job]')||[])if(pendingActions.has(row.dataset.genJob))for(const button of row.querySelectorAll('button')){button.disabled=true;button.setAttribute('aria-busy','true');}
     const targets=node.querySelectorAll?.('[data-job-media]')||[];
@@ -640,3 +659,4 @@
   }
   window.CloudentGenjutsu={render,refresh,scheduled,get busy(){return busy;}};
 })();
+
