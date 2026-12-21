@@ -130,7 +130,7 @@
       const current=photo?d?.sheet:d?.sheets?.[input.value];
       const available=sheets.filter(x=>x.character_id===input.value);
       box.hidden=!input.checked;
-      box.innerHTML='<select aria-label="Folha de '+e(input.value)+'" data-sheet-select="'+e(input.value)+'"><option value="">'+(input.value==='luma'?'Selecione uma folha':'Referência padrão')+'</option>'+available.map(x=>'<option value="'+e(x.id)+'">'+e(x.label)+'</option>').join('')+'</select><a class="pipeline-sheet-thumb" data-sheet-thumb target="_blank" rel="noopener noreferrer" hidden><img alt="" loading="eager" decoding="async"><span></span></a>';
+      box.innerHTML='<select aria-label="Folha de '+e(input.value)+'" data-sheet-select="'+e(input.value)+'"><option value="">'+(input.value==='luma'?'Selecione uma folha':'Referência padrão')+'</option>'+available.map(x=>'<option value="'+e(x.id)+'">'+e(x.label)+'</option>').join('')+'</select><a class="pipeline-sheet-thumb" data-sheet-thumb target="_blank" rel="noopener noreferrer" hidden><img alt="" loading="eager" decoding="async" style="display:block!important;width:70px;height:42px;object-fit:contain"><span></span></a>';
       const select=box.querySelector('select');if(current)select.value=current;
       const thumb=box.querySelector('[data-sheet-thumb]'),preview=thumb.querySelector('img'),chosen=available.find(x=>x.id===current);
       // Preview a single available sheet without implicitly selecting it.
