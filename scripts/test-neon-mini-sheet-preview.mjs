@@ -11,6 +11,7 @@ const chosen={id:'sheet-a',character_id:'luma',label:'Luma — Folha 01',preview
 const d={sheets:{}},t=c.window.test;
 t.setSheets([chosen]);t.syncSheetChoices(root,d);
 const box=luma.querySelector('[data-sheet-choice]'),thumb=()=>box.querySelector('[data-sheet-thumb]');
+assert.match(box.markup,/loading="eager"/);
 assert.match(box.markup,/data-sheet-thumb target="_blank" rel="noopener noreferrer"/);
 assert.equal(box.querySelector('select').value,'','preview does not select anything');
 assert.equal(thumb().hidden,false);assert.equal(thumb().querySelector('img').src,chosen.preview_url);
