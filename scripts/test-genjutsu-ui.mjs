@@ -13,9 +13,9 @@ const mediaBoxes={};
 for(const kind of ['original','frame']){const placeholder=node();placeholder.replaceWith=media=>mediaBoxes[kind].media=media;mediaBoxes[kind]={querySelector:()=>placeholder};}
 const target={dataset:{jobMedia:'existing'},isConnected:true,replaceChildren:media=>mediaBoxes.frame.media=media,setAttribute(){},querySelector:s=>s==='.genjutsu-preview-placeholder, img'?{replaceWith:media=>mediaBoxes.frame.media=media}:mediaBoxes[s.includes('original')?'original':'frame']};
 nodes.get('[data-gen-jobs]').querySelectorAll=()=>[target];
-let recoveryJob=null,failedJobs=[],resolveBulk=null,deleteReply={ok:true};
+let recoveryJob=null,failedJobs=[],resolveBulk=null,deleteReply={ok:true},resolveDelete=null,deferDelete=false;
 let timer,frameReads=0,uploads=[],calls=[],failUpload=true,uploadedFiles=[],modal=null,resolveResult=null,deferResult=false,previewFailure=false;
-const modalHost=node();Object.defineProperty(modalHost,'innerHTML',{set(value){if(modal){modal.isConnected=false;modal.mediaController?.abort();}this.html=value;if(!value){modal=null;return;}modal=node();modal.isConnected=true;modal.canvas=node();modal.close=node();modal.close.focus=()=>{};modal.querySelector=s=>s==='[data-gen-close]'?modal.close:modal.canvas;modal.querySelectorAll=()=>[modal.close];},get(){return this.html;}});modalHost.querySelector=()=>modal;
+const modalHost=node();Object.defineProperty(modalHost,'innerHTML',{set(value){if(modal){modal.isConnected=false;modal.mediaController?.abort();}this.html=value;if(!value){modal=null;return;}modal=node();modal.isConnected=true;modal.canvas=node();modal.close=node();modal.close.focus=()=>{};modal.confirm=node();modal.status=node();modal.querySelector=s=>s==='[data-gen-close]'?modal.close:s==='[data-confirm-delete]'?modal.confirm:s==='[data-gen-delete-message]'?modal.status:modal.canvas;modal.querySelectorAll=()=>[modal.close,modal.confirm];},get(){return this.html;}});modalHost.querySelector=()=>modal;
 const video=new File(['source video'], 'video.mp4',{type:'video/mp4'});
 const document={hidden:false,querySelector:s=>s.includes('modalHost')?modal:section,getElementById:id=>id==='production'?container:id==='modalHost'?modalHost:node(),createElement(tag){const el=node();el.addEventListener=(type,handler)=>{el['on'+type]=handler;};el.play=async()=>{};el.replaceChildren=child=>el.child=child;el.appendChild=child=>el.child=child;if(tag==='video'){el.duration=10;Object.defineProperty(el,'src',{get(){return el.savedSrc;},set(value){el.savedSrc=value;queueMicrotask(()=>el.onloadedmetadata?.());}});}return el;}};
 const c=vm.createContext({window:{CloudentConfig:{supabaseUrl:'https://project.supabase.co'},CloudentMotionControl:{mode:'genjutsu'}},document,currentPage:'production',cloudSession:{user:{id:'owner'},access_token:'session'},SUPABASE_KEY:'publishable',crypto,File,Blob,AbortSignal,AbortController,URL:{createObjectURL:()=> 'blob:source',revokeObjectURL(){}},Date,Number,String,Error,Promise,setTimeout:(fn,ms)=>{const id=setTimeout(fn,ms);if(ms>=60000)id.unref();return id;},clearTimeout,setInterval:(fn,ms)=>{if(ms===10000)timer=fn;},queueMicrotask,
@@ -23,7 +23,7 @@ const c=vm.createContext({window:{CloudentConfig:{supabaseUrl:'https://project.s
   uploadFaceSwapPart:async(part,file)=>{uploadedFiles.push(file);uploads.push(part.path);if(part.path==='reference'&&failUpload){failUpload=false;throw Error('upload interrupted');}},
   closeModal:()=>{modalHost.innerHTML='';},cloudFetch:async(path,options)=>{
     calls.push({path,body:options?.body?JSON.parse(options.body):null});
-    if(path.includes('action=image-pipeline-job'))return deleteReply;
+    if(path.includes('action=image-pipeline-job'))return deferDelete?new Promise(resolve=>{resolveDelete=resolve;}):deleteReply;
     if(path.includes('resource=genjutsu-readiness'))return {active:true,readiness:{ready:true},queue:{promptConcurrency:1}};
     if(path.includes('resource=image-pipeline-characters')){assert(path.includes('metadata=1'));return {characters:[{id:'jujuh',name:'Jujuh'}]};}
     if(path.includes('resource=image-pipeline&'))return {jobs:[...failedJobs,...(recoveryJob?[recoveryJob]:[]),{id:'existing',status:'waiting',meta:{video_workflow:{key:'genjutsu'},source_file_name:'<unsafe>',character_name:'Jujuh',stage:'control_motion'},production:{id:'existing',status:'running',result_video_id:'saved',genjutsu:{providerPending:true}}},{id:'other',meta:{video_workflow:{key:'motion_control'}}}]};
@@ -150,6 +150,8 @@ assert.match(nodes.get('[data-gen-jobs]').innerHTML,/data-gen-job="existing"/);
 deleteReply={ok:false,error:'Exclusão recusada'};
 await clickAction({delete:'existing'});await confirmDeletion();
 assert.equal(nodes.get('[data-gen-error]').textContent,'Exclusão recusada');
+assert.equal(modal.status.textContent,'Exclusão recusada','error visible in the confirmation');assert.equal(modal.confirm.disabled,false,'retry is available');
+c.closeModal();deferDelete=true;await clickAction({delete:'existing'});const pendingModal=modal;const pendingResult=pendingModal.onclick({target:{closest:s=>s==='[data-confirm-delete]'?{}:null}});await new Promise(setImmediate);assert.equal(modal,pendingModal);assert.equal(modal.confirm.disabled,true);assert.match(modal.status.textContent,/Aguardando confirmação/);resolveDelete({ok:true});await pendingResult;deferDelete=false;assert.equal(modal,null);await new Promise(setImmediate);await new Promise(setImmediate);
 assert.match(nodes.get('[data-gen-jobs]').innerHTML,/data-gen-job="existing"/);
 deleteReply={ok:true};c.confirm=()=>true;
 assert(nodes.get('[data-gen-jobs]').innerHTML.includes('genjutsu-more'));

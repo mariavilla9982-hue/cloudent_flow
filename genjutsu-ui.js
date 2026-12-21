@@ -464,29 +464,49 @@
   }
   function confirmDelete(button){
     const id=button.dataset.delete,job=jobs.find(job=>job.id===id),uid=owner,rev=revision;
-    if(!job||pendingActions.has(id))return;
+    if(!job||pendingActions.has(id)||pendingRetries.has(id))return;
     const host=document.getElementById('modalHost');if(!host)return;
+    const menu=button.closest?.('.genjutsu-more');if(menu)menu.open=false;
     closeModal();
-    host.innerHTML='<div class="modal gen-delete-confirm" data-gen-modal role="dialog" aria-modal="true" aria-label="Excluir produção"><div class="modal-box"><div class="modal-head"><b>Excluir produção?</b></div><div class="gen-delete-copy"><p>A produção será removida desta lista. Os arquivos e os agendamentos existentes serão preservados.</p><p>A produção sai desta lista imediatamente. Arquivos e agendamentos existentes serão preservados; tarefas em andamento continuam sendo reconciliadas em segundo plano.</p></div><div class="toolbar"><button type="button" class="btn" data-gen-close>Voltar</button><button type="button" class="btn danger" data-confirm-delete>Excluir produção</button></div></div></div>';
-    const modal=host.querySelector('[data-gen-modal]');
-    modal.onclick=event=>{
+    host.innerHTML='<div class="modal gen-delete-confirm" data-gen-modal role="dialog" aria-modal="true" aria-label="Excluir produção"><div class="modal-box"><div class="modal-head"><b>Excluir produção?</b></div><div class="gen-delete-copy"><p>O card sairá da fila. Os arquivos e agendamentos serão preservados. Tarefas remotas em andamento continuam sendo reconciliadas.</p><p data-gen-delete-message role="status" aria-live="polite"></p></div><div class="toolbar"><button type="button" class="btn" data-gen-close>Voltar</button><button type="button" class="btn danger" data-confirm-delete>Excluir produção</button></div></div></div>';
+    const modal=host.querySelector('[data-gen-modal]'),status=modal.querySelector('[data-gen-delete-message]');
+    const confirmButton=modal.querySelector('[data-confirm-delete]'),back=modal.querySelector('[data-gen-close]');
+    let submitting=false;
+    const current=()=>uid===cloudSession?.user?.id&&uid===owner&&rev===revision&&active();
+    modal.onclick=async event=>{
+      if(submitting)return;
       if(event.target===modal||event.target.closest('[data-gen-close]')){closeModal();return;}
       if(!event.target.closest('[data-confirm-delete]'))return;
-      closeModal();
-      if(uid===cloudSession?.user?.id&&uid===owner&&rev===revision&&active()&&jobs.some(job=>job.id===id))void action(button,true);
+      if(!current()||!jobs.some(job=>job.id===id)){closeModal();return;}
+      submitting=true;pendingActions.add(id);confirmButton.disabled=true;back.disabled=true;
+      confirmButton.textContent='Excluindo…';status.textContent='Aguardando confirmação do servidor…';message('',true);
+      try{
+        const result=await request('image-pipeline-job',{id},'DELETE');
+        if(!current())return;
+        if(!result?.ok)throw new Error(result?.user_message||result?.error||'Não foi possível confirmar a exclusão.');
+        if(result.confirmation_pending)message('Exclusão pendente: aguardando confirmação do encerramento no RunningHub.');
+        else {jobs=jobs.filter(job=>job.id!==id);jobsRevision++;drawJobs();message('Produção excluída.');}
+        if(modal.isConnected)closeModal();
+        void refresh(true);
+      }catch(error){
+        if(current()){status.textContent=error.message;message(error.message,true);}
+      }finally{
+        if(rev===revision){pendingActions.delete(id);submitting=false;confirmButton.disabled=false;back.disabled=false;confirmButton.textContent='Excluir produção';}
+      }
     };
     modal.onkeydown=event=>{
-      if(event.key==='Escape'){event.preventDefault();closeModal();}
+      if(event.key==='Escape'){event.preventDefault();if(!submitting)closeModal();}
       if(event.key==='Tab'){
-        const controls=[...modal.querySelectorAll('button')];
+        const controls=[...modal.querySelectorAll('button')].filter(el=>!el.disabled);
+        if(!controls.length){event.preventDefault();return;}
         if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1)?.focus();}
         else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0]?.focus();}
       }
     };
-    modal.querySelector('[data-gen-close]')?.focus();
+    back?.focus();
   }
-  async function action(button,deleteConfirmed=false){
-    if(button.dataset.delete&&!deleteConfirmed)return confirmDelete(button);
+  async function action(button){
+    if(button.dataset.delete)return confirmDelete(button);
     const menu=button.closest?.('.genjutsu-more');if(menu)menu.open=false;
     const id=button.dataset.preview||button.dataset.original||button.dataset.frame||button.dataset.prompt||button.dataset.download||button.dataset.downloadFrame||button.dataset.downloadOriginal||button.dataset.useVideo||button.dataset.useFrame||button.dataset.calendar||button.dataset.trial||button.dataset.bulk||button.dataset.retry||button.dataset.stop||button.dataset.priority||button.dataset.delete;
     if(!id||pendingActions.has(id)||pendingRetries.has(id))return;
@@ -517,13 +537,6 @@
         const job=jobs.find(j=>j.id===id),prioritized=!!(job?.queue_priority_at||job?.production?.queue_priority_at);
         await request('image-pipeline-priority',{id,prioritized:!prioritized},'PATCH');
         message(prioritized?'Prioridade removida.':'Prioridade salva. A geração atual continuará normalmente.');
-      }
-      else if(button.dataset.delete){
-        const result=await request('image-pipeline-job',{id},'DELETE');
-        if(uid!==cloudSession?.user?.id||rev!==revision)return;
-        if(!result?.ok)throw new Error(result?.error||'Não foi possível confirmar a exclusão. Tente novamente.');
-        if(result.confirmation_pending)message('Exclusão pendente: aguardando confirmação do encerramento no RunningHub.');
-        else {jobs=jobs.filter(job=>job.id!==id);jobsRevision++;drawJobs();message('Produção excluída.');}
       }
       else if(button.dataset.calendar){
         const job=jobs.find(j=>j.id===id),production=job?.production;
