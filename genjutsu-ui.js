@@ -144,17 +144,17 @@
   }
   function telemetryMarkup(job){
     const child=job.production,t=child?.genjutsu?.telemetry;
-    if(!t||t.taskId!==String(child?.runninghub_task_id||''))return child?.status==='running'?'<small class="genjutsu-node-progress">Aguardando eventos de nós do RunningHub…</small>':'';
+    if(!t||t.taskId!==String(child?.runninghub_task_id||''))return child?.status==='running'?'<div class="genjutsu-node-progress" style="font-size:13px!important;line-height:1.45!important;color:#c5cbd3!important">Aguardando eventos de nós do RunningHub…</div>':'';
     const current=t.current,active=child.status==='running',observed=Date.parse(t.observedAt);
     const fresh=Number.isFinite(observed)&&Date.now()-observed<90000;
     const label=current?(active&&fresh?'Nó em execução: ':'Último nó observado: ')+'#'+current.id+(current.name?' · '+current.name:''):'';
     const progress=current&&Number.isFinite(current.value)&&Number.isFinite(current.max)&&current.max>0&&current.value>=0&&current.value<=current.max;
     const history=(Array.isArray(t.history)?t.history:[]).slice(-40).reverse();
-    return '<div class="genjutsu-node-telemetry" style="display:grid;gap:5px;font-size:11px;min-width:0">'+
-      (label?'<strong style="overflow-wrap:anywhere">'+e(label)+'</strong>':'')+
-      (progress?'<div class="production-progress genjutsu-track" role="progressbar" aria-label="Progresso real do nó" aria-valuemin="0" aria-valuemax="'+e(current.max)+'" aria-valuenow="'+e(current.value)+'"><i style="width:'+Math.round(100*current.value/current.max)+'%"></i></div><small>'+e(current.value)+'/'+e(current.max)+' · '+Math.round(100*current.value/current.max)+'% do nó</small>':'')+
-      (current?.startedAt?'<small data-gen-node-start="'+Date.parse(current.startedAt)+'" data-gen-node-end="'+(active&&fresh?0:observed)+'">Tempo observado no nó</small>':'')+
-      (history.length?'<details data-gen-node-history><summary>Histórico de nós ('+history.length+')</summary>'+history.map(n=>'<div style="overflow-wrap:anywhere;margin:4px 0">#'+e(n.id)+(n.name?' · '+e(n.name):'')+' · '+e(({executed:'Concluído',cached:'Cache',advanced:'Avançou',failed:'Falhou',interrupted:'Interrompido'})[n.state]||'Observado')+(n.startedAt&&n.endedAt?' · '+Math.max(0,Math.round((Date.parse(n.endedAt)-Date.parse(n.startedAt))/1000))+'s':'')+'</div>').join('')+'</details>':'')+
+    return '<div class="genjutsu-node-telemetry" style="display:grid!important;gap:8px!important;font-size:14px!important;line-height:1.4!important;min-width:0;width:100%;box-sizing:border-box;padding:10px 12px;margin:8px 0;border:1px solid #383b41;border-radius:9px;background:#17191d">'+
+      (label?'<div style="font-size:15px!important;font-weight:650!important;line-height:1.35!important;color:#f1f3f5!important;overflow-wrap:anywhere">'+e(label)+'</div>':'')+
+      (progress?'<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:23px!important;font-weight:700!important;line-height:1.1!important;color:#eaf5ff!important;font-variant-numeric:tabular-nums">'+Math.round(100*current.value/current.max)+'%</span><span style="font-size:13px!important;color:#cad1d9!important">'+e(current.value)+'/'+e(current.max)+' etapas do nó</span></div><div class="production-progress genjutsu-track" style="height:9px!important;width:100%!important;min-width:0;margin:0!important;background:#323840!important" role="progressbar" aria-label="Progresso real do nó" aria-valuemin="0" aria-valuemax="'+e(current.max)+'" aria-valuenow="'+e(current.value)+'"><i style="width:'+Math.round(100*current.value/current.max)+'%"></i></div>':'')+
+      (current?.startedAt?'<div style="font-size:13px!important;color:#d7dce3!important;font-variant-numeric:tabular-nums;line-height:1.4!important" data-gen-node-start="'+Date.parse(current.startedAt)+'" data-gen-node-end="'+(active&&fresh?0:observed)+'">Tempo observado no nó</div>':'')+
+      (history.length?'<details data-gen-node-history style="font-size:13px!important;color:#d7dce3!important"><summary style="font-size:13px!important;cursor:pointer">Histórico de nós ('+history.length+')</summary>'+history.map(n=>'<div style="overflow-wrap:anywhere;margin:4px 0">#'+e(n.id)+(n.name?' · '+e(n.name):'')+' · '+e(({executed:'Concluído',cached:'Cache',advanced:'Avançou',failed:'Falhou',interrupted:'Interrompido'})[n.state]||'Observado')+(n.startedAt&&n.endedAt?' · '+Math.max(0,Math.round((Date.parse(n.endedAt)-Date.parse(n.startedAt))/1000))+'s':'')+'</div>').join('')+'</details>':'')+
       '</div>';
   }
   function drawJobs(){
