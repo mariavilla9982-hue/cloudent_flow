@@ -22,6 +22,13 @@
   const neonSheets=()=>typeof NEON_BACKEND!=='undefined'&&NEON_BACKEND;
   const characters=[{id:'jujuh',name:'Jujuh'},{id:'sahry_japah',name:'Sahry japah'},{id:'sahry_gravida',name:'Sahry grávida'}];
   const photoCharacters=[...characters.filter(c=>['jujuh','sahry_japah','luma'].includes(c.id)&&(!neonSheets()||c.id!=='sahry_japah')),{id:'custom',name:'Modelo personalizada'}];
+  function syncPhotoCharacters(){
+    if(!neonSheets())return;
+    const sahry=photoCharacters.findIndex(c=>c.id==='sahry_japah');
+    if(sahry>=0)photoCharacters.splice(sahry,1);
+    if(!characters.some(c=>c.id==='luma'))characters.push({id:'luma',name:'Luma'});
+    if(!photoCharacters.some(c=>c.id==='luma'))photoCharacters.splice(photoCharacters.length-1,0,characters.find(c=>c.id==='luma'));
+  }
   function photoSelection(root,d){
     const custom=d?.character==='custom',box=root.querySelector('[data-custom-model]');
     box.hidden=!custom;
@@ -487,7 +494,7 @@
     tickPipelineTimers();
   }
   function render(page){
-    resetOwner();if(neonSheets()&&!characters.some(c=>c.id==='luma')){const luma={id:'luma',name:'Luma'};characters.push(luma);photoCharacters.splice(photoCharacters.length-1,0,luma);}
+    resetOwner();syncPhotoCharacters();
     if(page==='upscale'){showPage('faceSwap');return;}if(!sources[page])return;
     const root=document.getElementById(page);if(!root)return;
     if(root.dataset.pipelineMounted==='12'){drawJobs();refresh();if(neonSheets())refreshSheets(root);return;}

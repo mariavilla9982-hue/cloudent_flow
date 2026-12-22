@@ -7,11 +7,14 @@ const form={querySelector:s=>s==="[data-pipeline-status]"?status:s==="[data-pipe
 const root={querySelector:s=>s==="form"?form:null,querySelectorAll:()=>[]};
 let frameCount=0;
 const tickets=[],uploads=[],confirmed=[];
-const ui={NEON_BACKEND:true,document:{createElement:tag=>tag==="video"?{duration:12.5,removeAttribute(){},load(){},set src(v){queueMicrotask(()=>this.onloadedmetadata?.());}}:{textContent:""},head:{appendChild(){}},querySelector:()=>null,getElementById:()=>null},cloudSession:{user:{id:"owner"}},currentPage:"other",window:{},setInterval(){},setTimeout,clearTimeout,queueMicrotask,File,URL:{createObjectURL:f=>"blob:"+f.name,revokeObjectURL(){}},crypto:webcrypto,extractFirstFrameBlob:async()=>{frameCount++;return new Blob(["frame"]);},uploadFaceSwapPart:async(part,file)=>uploads.push(file.name),cloudFetch:async(path,options)=>{if(!options)return {jobs:[]};const b=JSON.parse(options.body);if(path.includes("ticket")){tickets.push(b);return {job_id:b.job_id,original:{},reference:b.sheet_id==="manual-sheet"?null:{}};}confirmed.push(b.job_id);return {ok:true}}};
+const ui={NEON_BACKEND:false,document:{createElement:tag=>tag==="video"?{duration:12.5,removeAttribute(){},load(){},set src(v){queueMicrotask(()=>this.onloadedmetadata?.());}}:{textContent:""},head:{appendChild(){}},querySelector:()=>null,getElementById:()=>null},cloudSession:{user:{id:"owner"}},currentPage:"other",window:{},setInterval(){},setTimeout,clearTimeout,queueMicrotask,File,URL:{createObjectURL:f=>"blob:"+f.name,revokeObjectURL(){}},crypto:webcrypto,extractFirstFrameBlob:async()=>{frameCount++;return new Blob(["frame"]);},uploadFaceSwapPart:async(part,file)=>uploads.push(file.name),cloudFetch:async(path,options)=>{if(!options)return {jobs:[]};const b=JSON.parse(options.body);if(path.includes("ticket")){tickets.push(b);return {job_id:b.job_id,original:{},reference:b.sheet_id==="manual-sheet"?null:{}};}confirmed.push(b.job_id);return {ok:true}}};
 vm.createContext(ui);
-vm.runInContext(fs.readFileSync("image-pipeline-ui.js","utf8").replace("  if(sources[currentPage])render(currentPage);","  window.test={addBatchFiles,submitBatch,drafts,batchMode,characters,photoCharacters,faceSwapSheets,syncManualLuma,setSheets:value=>{sheets=value;}};"),ui);
+vm.runInContext(fs.readFileSync("image-pipeline-ui.js","utf8").replace("  if(sources[currentPage])render(currentPage);","  window.test={addBatchFiles,submitBatch,drafts,batchMode,characters,photoCharacters,syncPhotoCharacters,faceSwapSheets,syncManualLuma,setSheets:value=>{sheets=value;}};"),ui);
 const t=ui.window.test;
-t.characters.push({id:"luma",name:"Luma"});
+assert(t.photoCharacters.some(c=>c.id==="sahry_japah"),"before backend config loads");
+ui.NEON_BACKEND=true;
+t.syncPhotoCharacters();
+assert(t.photoCharacters.some(c=>c.id==="luma"));
 t.addBatchFiles([new File(["v1"],"a.mp4",{type:"video/mp4"}),new File(["v2"],"b.mp4",{type:"video/mp4"}),new File(["v3"],"manual.mp4",{type:"video/mp4"})]);
 const [automatic,ready,manual]=t.drafts.faceSwap.entries;
 automatic.characters=["luma"];automatic.sheets={luma:"sheet-2"};
