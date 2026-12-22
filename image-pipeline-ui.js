@@ -267,7 +267,7 @@
         try{
           if(uid!==cloudSession?.user?.id)throw new Error('Sessão alterada; selecione os vídeos novamente.');
           status.textContent='Vídeo '+(index+1)+' de '+entries.length+' · '+entry.original.name;
-          if(row)row.textContent='Extraindo primeiro frame e preparando envio…';
+          if(row)row.textContent='Buscando primeiro frame válido e preparando envio…';
           const genjutsu=directProduction(entry)||(entry.workflow||defaultVideoWorkflow)==='genjutsu';
           if((genjutsu||(entry.workflow||defaultVideoWorkflow)==='genjutsu_v3')&&(!['video/mp4','video/webm','video/quicktime'].includes(entry.original.type)||entry.original.size>30*1024*1024))throw new Error('GENJUTSU: use MP4, WebM ou MOV de até 30 MiB.');
           const seconds=genjutsu?await videoDuration(entry):null;
@@ -288,7 +288,7 @@
             }
             entry.sent=true;entry.error='';completed++;if(row)row.textContent=manual?'Luma — Folha manual encaminhada ao GENJUTSU.':'Foto pronta encaminhada ao GENJUTSU.';continue;
           }
-          entry.reference=entry.reference||new File([await extractFirstFrameBlob(entry.urls.original)],'primeiro-frame.jpg',{type:'image/jpeg'});
+          entry.reference=entry.reference||new File([await extractFirstFrameBlob(entry.urls.original,{skipBlank:true})],'primeiro-frame.jpg',{type:'image/jpeg'});
           for(const c of characters.filter(c=>entry.characters.includes(c.id))){
             if(uid!==cloudSession?.user?.id)throw new Error('Sessão alterada durante o envio.');
             const variant=(entry.workflow||defaultVideoWorkflow)+':'+c.id+(entry.sheets?.[c.id]?':'+entry.sheets[c.id]:'');const id=entry.variantIds[variant]||(entry.variantIds[variant]=crypto.randomUUID());
@@ -340,6 +340,17 @@
     resultCache.set(key,{promise,until:Date.now()+10*60000});
     if(resultCache.size>80)resultCache.delete(resultCache.keys().next().value);
     return promise;
+  }
+  async function showOriginal(root,id){
+    const uid=owner,token=crypto.randomUUID(),box=root.querySelector('[data-studio-result]')||root.querySelector('[data-result="'+id+'"]');
+    if(!box)return;box.dataset.resultToken=token;box.dataset.selectedJob=id;
+    box.innerHTML='<p class="studio-empty" role="status">Carregando vídeo original…</p>';
+    const valid=()=>uid===cloudSession?.user?.id&&box.isConnected&&box.dataset.resultToken===token;
+    try{
+      const r=await resultRequest('?resource=image-pipeline-preview&kind=original&id='+encodeURIComponent(id));if(!valid())return;
+      box.innerHTML='<div class="studio-result-body"><video controls playsinline preload="metadata" aria-label="Vídeo original"></video></div><div class="studio-result-actions"><button type="button" class="btn" data-download-original="'+e(id)+'">Baixar vídeo original</button></div>';
+      box.querySelector('video').src=r.url;
+    }catch(err){if(valid()){box.replaceChildren();const msg=document.createElement('p');msg.className='studio-empty';msg.textContent='Não foi possível abrir o original: '+err.message;box.append(msg);}}
   }
   async function showResult(root,id){
     const uid=owner,token=crypto.randomUUID(),box=root.querySelector('[data-studio-result]')||root.querySelector('[data-result="'+id+'"]');
@@ -572,10 +583,15 @@
         if(b.dataset.remove){const k=b.dataset.remove,d=drafts[page];if(d?.urls[k])URL.revokeObjectURL(d.urls[k]);if(d){delete d[k];delete d.urls[k];d.id=crypto.randomUUID();d.variantIds={};}root.querySelector('input[name="'+k+'"]').value='';root.querySelector('[data-preview="'+k+'"]').replaceChildren();if(photo)photoSelection(root,d);return;}
         if(b.hasAttribute('data-refresh'))return await refresh();
         if(b.hasAttribute('data-open-v3')){showPage('production');await window.CloudentMotionControl?.setMode('genjutsu_v3_history');return;}
-        if(b.dataset.original){
-          b.disabled=true;const id=b.dataset.original;
-          const r=await cloudFetch('?resource=image-pipeline-preview&kind=original&id='+encodeURIComponent(id));
-          const box=root.querySelector('[data-result="'+id+'"]');box.innerHTML='<video controls preload="metadata" style="width:100%;max-height:520px"></video>';box.querySelector('video').src=r.url;return;
+        if(b.dataset.original){await showOriginal(root,b.dataset.original);return;}
+        if(b.dataset.downloadOriginal){
+          const id=b.dataset.downloadOriginal,uid=owner;
+          const r=await resultRequest('?resource=image-pipeline-preview&kind=original&id='+encodeURIComponent(id));
+          if(uid!==cloudSession?.user?.id)return;
+          const response=await fetch(r.url);if(!response.ok)throw new Error('Falha ao baixar o vídeo original.');
+          const blob=await response.blob();if(uid!==cloudSession?.user?.id)return;
+          const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
+          a.download=jobs.find(j=>j.id===id)?.original_file_name||'video-original.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);return;
         }
         if(b.dataset.filter){viewFilters[page]=b.dataset.filter;root.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawJobs();return;}
         if(b.dataset.compare){await showComparison(root,b.dataset.compare);return;}
@@ -621,7 +637,7 @@
       if(page==='faceSwap'&&!(d.characters||[]).length)throw new Error('Escolha pelo menos uma modelo.');
       if(photo&&d.character!=='custom'&&photoOptionsRequest)await photoOptionsRequest;
       let reference=d.reference;
-      if(page==='faceSwap'){status.textContent='Extraindo primeiro frame…';reference=new File([await extractFirstFrameBlob(d.urls.original)],'primeiro-frame.jpg',{type:'image/jpeg'});}
+      if(page==='faceSwap'){status.textContent='Buscando primeiro frame válido…';reference=new File([await extractFirstFrameBlob(d.urls.original,{skipBlank:true})],'primeiro-frame.jpg',{type:'image/jpeg'});}
       const describe=f=>({name:f.name,size:f.size,type:f.type});
       status.textContent='Preparando envio…';
       if(submitOwner!==cloudSession?.user?.id)throw new Error('Sessão alterada; selecione os arquivos novamente.');

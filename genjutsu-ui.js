@@ -423,7 +423,7 @@
           entry.locked=true;drawEntries();message('Preparando '+entry.file.name+'…');
           const seconds=await duration(entry);
           if(entry.inputMode==='manual_frame'&&!entry.frame)throw new Error('Escolha o frame da personagem.');
-          const frame=entry.frame||(entry.autoFrame??=new File([await extractFirstFrameBlob(entry.url)],'primeiro-frame.jpg',{type:'image/jpeg'}));
+          const frame=entry.frame||(entry.autoFrame??=new File([await extractFirstFrameBlob(entry.url,{skipBlank:true})],'primeiro-frame.jpg',{type:'image/jpeg'}));
           if(uid!==cloudSession?.user?.id||rev!==revision)throw new Error('Sessão alterada.');
           const describe=file=>({name:file.name,type:file.type,size:file.size});
           const ticket=await request('image-pipeline-ticket',{source:'face_swap_natural',job_id:entry.id,...(entry.inputMode==='manual_frame'?{input_mode:'manual_frame',manual_prompt:entry.manualPrompt||undefined,reuse:entry.reuse,...(entry.fixedModel?{model_key:entry.fixedModel.key,photo_id:entry.fixedModel.photo_id}:{})}:{character_id:entry.character}),workflow_key:'genjutsu',duration_seconds:seconds,original:describe(entry.file),reference:describe(frame)});
