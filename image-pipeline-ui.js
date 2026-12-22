@@ -348,8 +348,8 @@
     const valid=()=>uid===cloudSession?.user?.id&&box.isConnected&&box.dataset.resultToken===token;
     try{
       const r=await resultRequest('?resource=image-pipeline-preview&kind=original&id='+encodeURIComponent(id));if(!valid())return;
-      box.innerHTML='<div class="studio-result-body"><video controls playsinline preload="metadata" aria-label="Vídeo original"></video></div><div class="studio-result-actions"><button type="button" class="btn" data-download-original="'+e(id)+'">Baixar vídeo original</button></div>';
-      box.querySelector('video').src=r.url;
+      box.innerHTML='<div class="studio-result-body"><video controls playsinline preload="metadata" aria-label="Vídeo original"></video></div><div class="studio-result-actions"><a class="btn" target="_blank" rel="noopener noreferrer" data-open-original>Abrir vídeo original ↗</a></div>';
+      box.querySelector('video').src=r.url;box.querySelector('[data-open-original]').href=r.url;
     }catch(err){if(valid()){box.replaceChildren();const msg=document.createElement('p');msg.className='studio-empty';msg.textContent='Não foi possível abrir o original: '+err.message;box.append(msg);}}
   }
   async function showResult(root,id){
@@ -427,7 +427,7 @@
     if(m.upscale_result||(m.stage==='upscale'&&j.runninghub_task_id))steps.push({key:'upscale',name:'Upscale',done:!!m.upscale_result||ready&&!natural});
     if(natural)steps.push({key:'control_motion',name:workflowLabel(j),done:ready});
     if(ready)steps.forEach(step=>step.done=true);
-    const cancelled=m.stage==='control_motion'&&(j.status==='cancelled'||j.production?.status==='cancelled');
+    const cancelled=pipelineStatus(j)==='cancelled';
     const failed=pipelineStatus(j)==='failed',queued=!cancelled&&!ready&&!failed&&queueState(j);
     const current=steps.findIndex(step=>!step.done);
     steps.forEach((step,index)=>step.state=step.done?'done':index===current?(cancelled?'waiting':failed?'failed':queued?'queued':'active'):'waiting');
@@ -462,7 +462,7 @@
   }
   function drawJobs(){
     const node=document.querySelector('#'+currentPage+' [data-pipeline-jobs]');if(!node)return;
-    const rank=j=>pipelineStatus(j)==='cancelled'&&j.meta?.stage==='control_motion'?4:pipelineStatus(j)==='ready'?2:pipelineStatus(j)==='failed'?3:queueState(j)?1:0;
+    const rank=j=>pipelineStatus(j)==='cancelled'?4:pipelineStatus(j)==='ready'?2:pipelineStatus(j)==='failed'?3:queueState(j)?1:0;
     const stageRank=j=>({face_swap:0,upscale:1,control_motion:2}[j.meta?.stage]??3);
     const allRows=jobs.filter(j=>j.meta.source===sources[currentPage]);
     const visibleRows=(typeof panelVisibleRows==='function'?panelVisibleRows(currentPage,allRows):allRows).sort((a,b)=>rank(a)-rank(b)||(rank(a)===1?stageRank(a)-stageRank(b):0)||String(a.created_at||'').localeCompare(String(b.created_at||''))||a.id.localeCompare(b.id));
@@ -489,7 +489,7 @@
       const v3Bypass=stage==='upscale'&&j.meta?.source==='face_swap_natural'&&!j.runninghub_task_id&&!j.meta?.upscale_result;
       const preparing=queued&&stage==='upscale'&&!j.runninghub_task_id&&!j.meta.provider_queue_waiting&&j.meta.queue_reason!=='provider_capacity';
       const title=cancelled?'Cancelado':ready?(j.meta.source==='face_swap_natural'?'Vídeo final pronto':'Imagem final pronta'):failed?'Falha em '+current:preparing?(v3Bypass?'Encaminhando ao GENJUTSU V3':'Preparando Upscale'):queued?'Na fila de '+current:current+' em processamento';
-      const subtitle=cancelled?'Espera cancelada · vídeo original e imagem final preservados':ready?'Concluído · resultado disponível para visualizar e baixar':failed?'As etapas concluídas foram preservadas':preparing?(v3Bypass?'Foto do Face Swap pronta · Upscale dispensado.':'Imagem salva · encaminhamento automático ao Upscale.'):queued?(stage==='upscale'?(v3Bypass?'Face Swap salvo · aguardando envio direto ao GENJUTSU V3.':j.meta.source==='upscale_manual'?'Imagem enviada · aguardando sua vez no Upscale.':'Face Swap salvo · aguardando vaga confirmada no provedor.'):stage==='control_motion'?'Imagem final salva · aguardando na fila de '+workflowLabel(j)+'.':'Fila própria de Face Swap · inicia quando houver vaga na RunningHub.'):state.done+' de '+steps.length+' etapas concluídas · processamento automático';
+      const subtitle=cancelled?'Cancelado · arquivos já salvos preservados':ready?'Concluído · resultado disponível para visualizar e baixar':failed?'As etapas concluídas foram preservadas':preparing?(v3Bypass?'Foto do Face Swap pronta · Upscale dispensado.':'Imagem salva · encaminhamento automático ao Upscale.'):queued?(stage==='upscale'?(v3Bypass?'Face Swap salvo · aguardando envio direto ao GENJUTSU V3.':j.meta.source==='upscale_manual'?'Imagem enviada · aguardando sua vez no Upscale.':'Face Swap salvo · aguardando vaga confirmada no provedor.'):stage==='control_motion'?'Imagem final salva · aguardando na fila de '+workflowLabel(j)+'.':'Fila própria de Face Swap · inicia quando houver vaga na RunningHub.'):state.done+' de '+steps.length+' etapas concluídas · processamento automático';
       const deletable=['ready','failed','cancelled'].includes(pipelineStatus(j))&&!j.meta.dispatch_uncertain;
       return heading+'<article class="card pipeline-job" style="--stages:'+steps.length+'">'+
         '<figure class="pipeline-job-preview" data-pipeline-preview="'+j.id+'"><div class="pipeline-job-placeholder"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m4 17 5-5 4 4 3-3 5 5"/><circle cx="15" cy="8" r="2"/></svg><span>Carregando prévia</span></div><figcaption class="pipeline-preview-tag">Prévia</figcaption></figure>'+
@@ -584,15 +584,6 @@
         if(b.hasAttribute('data-refresh'))return await refresh();
         if(b.hasAttribute('data-open-v3')){showPage('production');await window.CloudentMotionControl?.setMode('genjutsu_v3_history');return;}
         if(b.dataset.original){await showOriginal(root,b.dataset.original);return;}
-        if(b.dataset.downloadOriginal){
-          const id=b.dataset.downloadOriginal,uid=owner;
-          const r=await resultRequest('?resource=image-pipeline-preview&kind=original&id='+encodeURIComponent(id));
-          if(uid!==cloudSession?.user?.id)return;
-          const response=await fetch(r.url);if(!response.ok)throw new Error('Falha ao baixar o vídeo original.');
-          const blob=await response.blob();if(uid!==cloudSession?.user?.id)return;
-          const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
-          a.download=jobs.find(j=>j.id===id)?.original_file_name||'video-original.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);return;
-        }
         if(b.dataset.filter){viewFilters[page]=b.dataset.filter;root.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawJobs();return;}
         if(b.dataset.compare){await showComparison(root,b.dataset.compare);return;}
         if(b.dataset.open){await showResult(root,b.dataset.open);return;}
