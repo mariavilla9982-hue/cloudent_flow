@@ -269,3 +269,27 @@ assert.match(nodes.get('[data-gen-jobs]').innerHTML,/data-calendar="controls"/);
 assert.equal(nodes.get('[data-gen-count]').textContent,'2 vídeo(s)');
 console.log('PASS deletion, priority and scheduled cards hidden immediately, on polling and reload; unscheduled results return');
 
+// Pipeline milestone progress is visible even when no real node events exist.
+recoveryJob={id:'stage-progress',status:'ready',meta:{stage:'motion',video_workflow:{key:'genjutsu'}},production:{status:'running',progress:62,genjutsu:{providerStatus:'RUNNING'}}};
+await c.window.CloudentGenjutsu.refresh();
+const stageCard=()=>nodes.get('[data-gen-jobs]').innerHTML.split('data-gen-job="stage-progress"')[1]?.split('</article>')[0]||'';
+assert.match(stageCard(),/Progresso por etapas/);
+assert.match(stageCard(),/aria-valuenow="62"/);
+assert.match(stageCard(),/width:62%/);
+assert.match(stageCard(),/Aguardando eventos de nós/);
+recoveryJob.production.progress=85;
+await c.window.CloudentGenjutsu.refresh();
+assert.match(stageCard(),/aria-valuenow="85"/);
+recoveryJob.production.runninghub_task_id='task';
+recoveryJob.production.genjutsu.telemetry={taskId:'task',observedAt:new Date().toISOString(),current:{id:464,value:2,max:10}};
+await c.window.CloudentGenjutsu.refresh();
+assert.match(stageCard(),/aria-valuenow="85"/);
+assert.match(stageCard(),/20%/);
+for(const invalid of [null,undefined,'',false,-1,101,'bogus']){
+ recoveryJob.production.progress=invalid;await c.window.CloudentGenjutsu.refresh();
+ assert(!stageCard().includes('genjutsu-pipeline-progress'));
+}
+recoveryJob.production.progress=62;recoveryJob.production.status='failed';
+await c.window.CloudentGenjutsu.refresh();
+assert(!stageCard().includes('genjutsu-pipeline-progress'));
+console.log('PASS pipeline milestone progress without node events, live polling, separate real node progress, invalid/terminal suppression');

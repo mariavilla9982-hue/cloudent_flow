@@ -142,6 +142,16 @@
       ?child?.status==='failed'&&child.genjutsu?.canRetry
       :job.status==='failed'&&job.meta?.provider_failed);
   }
+  function pipelineProgressMarkup(job,live){
+    const child=job.production,raw=child?child.progress:job.progress;
+    if(!live||raw==null||raw===''||typeof raw==='boolean')return '';
+    const percent=Number(raw);
+    if(!Number.isFinite(percent)||percent<0||percent>100)return '';
+    const rounded=Math.round(percent);
+    return '<div class="genjutsu-pipeline-progress" style="display:grid!important;gap:5px!important;width:100%;min-width:0;box-sizing:border-box;margin:7px 0">'+
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap"><span style="font-size:11px!important;color:#bdc4cf!important">Progresso por etapas</span><strong style="font-size:18px!important;line-height:1.2;color:#eceff5!important;font-variant-numeric:tabular-nums">'+rounded+'%</strong></div>'+
+      '<div class="production-progress genjutsu-track" style="height:8px!important;width:100%!important;min-width:0;margin:0!important;background:#323840!important" role="progressbar" aria-label="Progresso por etapas do CloudentFlow (não é o percentual real do nó)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+rounded+'"><i style="width:'+rounded+'%;background:#79d7b4!important"></i></div></div>';
+  }
   function telemetryMarkup(job){
     const child=job.production,t=child?.genjutsu?.telemetry;
     if(!t||t.taskId!==String(child?.runninghub_task_id||''))return child?.status==='running'?'<div class="genjutsu-node-progress" style="font-size:13px!important;line-height:1.45!important;color:#c5cbd3!important">Aguardando eventos de nós do RunningHub…</div>':'';
@@ -208,7 +218,7 @@
         '<div class="gv3-showcase"><div class="gv3-feature"><button type="button" class="production-media-cell" '+(hasResult?'data-preview':'data-original')+'="'+id+'" aria-label="'+(hasResult?'Ver resultado':'Ver vídeo original')+' · Vídeo '+n+'" title="'+e(job.meta?.source_file_name||job.original_file_name)+'"><span class="production-media-preview-shell" '+(hasFrame||hasResult?'data-job-media="'+id+'"':'data-thumb-unavailable')+'><span class="genjutsu-preview-placeholder">'+(hasFrame||hasResult?'▶':'Sem prévia')+'</span></span></button></div>'+
         '<div class="gv3-showcase-controls"><div class="production-job-state">'+
         '<span class="production-status '+state+'" role="status">'+(activity?'<i class="genjutsu-activity" aria-hidden="true"></i>':'')+e(label)+'</span>'+
-        workflowMarkup(step,finished&&!cancelled,activity&&!validProgress,failed||cancelled||uncertain)+bar+detail+telemetryMarkup(job)+retryMarkup(job)+
+        workflowMarkup(step,finished&&!cancelled,activity&&!validProgress,failed||cancelled||uncertain)+pipelineProgressMarkup(job,live&&!uncertain)+bar+detail+telemetryMarkup(job)+retryMarkup(job)+
         '<div class="genjutsu-times">'+elapsedMarkup(job,finished||failed)+'</div>'+
         (error?'<em role="alert" title="'+e(error)+'">'+e(error)+'</em>':'')+'</div>'+
         '<div class="production-job-actions gv3-primary-actions"'+(hasResult||retry?'':' hidden')+'>'+(hasResult?'<button type="button" class="btn primary" data-preview="'+id+'">Ver vídeo</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
