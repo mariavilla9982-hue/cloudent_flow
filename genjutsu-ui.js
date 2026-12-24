@@ -4,15 +4,15 @@
   let queueFilter='all';
   let draft={},owner='',entries=[],jobs=[],busy=false,loading=false,timer=null,characters=[],fixedModels=[],readiness=null,lastCheck=0,revision=0;
   const previewCache=new Map(),verifiedMenus=new WeakSet(),pendingActions=new Set(),pendingRetries=new Set();
-  let previewObserver=null,jobsMarkup='',mediaRevision=0,jobsRevision=0,retryingAll=false,refreshAgain=false;
+  let previewObserver=null,jobsMarkup='',mediaRevision=0,jobsRevision=0,retryingAll=false,refreshAgain=false,readingFailed=false,nextRefresh=0;
   const active=()=>currentPage==='production'&&window.CloudentMotionControl?.mode==='genjutsu';
-  const canSend=entry=>entry?.manualPrompt?.trim()?(readiness?.runninghub?.available??readiness?.ready)===true:readiness?.ready===true;
+  const canSend=entry=>entry?.frame&&entry.manualPrompt?.trim()?(readiness?.runninghub?.available??readiness?.ready)===true:readiness?.ready===true;
   const root=()=>document.querySelector('#production [data-genjutsu-root]');
   const request=(action,body,method='POST')=>cloudFetch('?action='+action,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   function reset(){
     const uid=cloudSession?.user?.id||'';if(uid===owner)return;
     if(document.querySelector('#modalHost [data-gen-modal]'))closeModal();
-    owner=uid;revision++;mediaRevision++;pendingActions.clear();pendingRetries.clear();retryingAll=false;refreshAgain=false;previewCache.clear();previewObserver?.disconnect();jobsMarkup='';for(const entry of entries)URL.revokeObjectURL(entry.url);
+    owner=uid;readingFailed=false;nextRefresh=0;revision++;mediaRevision++;pendingActions.clear();pendingRetries.clear();retryingAll=false;refreshAgain=false;previewCache.clear();previewObserver?.disconnect();jobsMarkup='';for(const entry of entries)URL.revokeObjectURL(entry.url);
     for(const key of ['url','frameUrl'])if(draft[key])URL.revokeObjectURL(draft[key]);draft={};
     entries=[];jobs=[];characters=[];fixedModels=[];readiness=null;lastCheck=0;loading=false;
   }
@@ -28,24 +28,35 @@
       if(preview.dataset.source!==previewKey){preview.dataset.source=previewKey;preview.innerHTML=file?(kind==='video'?'<video controls playsinline preload="metadata" src="'+e(url)+'"></video>':'<img alt="Frame da personagem" src="'+e(url)+'">'):'<span class="production-drop-icon">'+(kind==='video'?'▶':'▧')+'</span>';}
       box.querySelector('input').disabled=busy||!!draft.locked;
       box.querySelector('[data-clear]').disabled=busy;
-      box.querySelector('.production-upload-meta').textContent=file?file.name:'Clique para escolher o arquivo';
+      box.querySelector('.production-upload-meta').textContent=file?file.name:kind==='video'?'Escolher vídeo':'Opcional · escolher foto';
     }
     const prompt=section.querySelector('[data-manual-prompt]');
-    if(prompt){prompt.disabled=busy||!!draft.locked;if(prompt.value!==(draft.manualPrompt||''))prompt.value=draft.manualPrompt||'';}
-    const button=section.querySelector('[data-send-manual]');if(button){button.disabled=busy||!canSend(draft);button.textContent=busy?'Enviando…':'Adicionar à fila';button.setAttribute('aria-busy',String(busy));}
+    if(prompt){prompt.disabled=busy||!!draft.locked||!draft.frame;if(prompt.value!==(draft.manualPrompt||''))prompt.value=draft.manualPrompt||'';}
+    const promptOptions=section.querySelector('[data-draft-prompt-options]');
+    if(promptOptions)promptOptions.hidden=!draft.frame;
+    const character=section.querySelector('[data-draft-character]');
+    if(character){
+      character.closest('label').hidden=!!draft.frame;
+      character.disabled=busy||!!draft.locked||!characters.length;
+      const options='<option value="">Escolha a modelo</option>'+characters.map(c=>'<option value="'+e(c.id)+'">'+e(c.name)+'</option>').join('');
+      if(character.dataset.options!==options){character.innerHTML=options;character.dataset.options=options;}
+      character.value=draft.character||'';
+    }
+    const route=section.querySelector('[data-draft-route]');
+    if(route)route.textContent=draft.frame
+      ? (draft.manualPrompt?.trim()?'O GENJUTSU 0 vai usar o prompt que você escreveu.':'O Gemini analisa o vídeo e a foto para criar o prompt. O GENJUTSU 0 gera o vídeo em seguida.')
+      : 'Envie a foto pronta da modelo ou escolha uma modelo salva para o Face Swap preparar o frame.';
+    const button=section.querySelector('[data-send-manual]');if(button){button.disabled=busy||!draft.file||!(draft.frame||draft.character)||!canSend(draft);button.textContent=busy?'Enviando…':draft.frame?(draft.manualPrompt?.trim()?'Gerar com prompt manual':'Analisar e gerar'):'Enviar pelo Face Swap';button.setAttribute('aria-busy',String(busy));}
     const error=section.querySelector('[data-draft-error]');if(error)error.textContent=draft.error||'';
     const models=section.querySelector('[data-gen-fixed-models]');
     if(models)models.innerHTML=fixedModels.map(model=>'<button type="button" class="genjutsu-model-card '+(draft.fixedModel?.key===model.key?'selected':'')+'" data-fixed-model="'+e(model.key)+'" aria-pressed="'+(draft.fixedModel?.key===model.key)+'" '+(busy||draft.locked||!model.photo_id?'disabled':'')+'>'+(model.photo_url?'<img loading="lazy" alt="Folha de '+e(model.name)+'" src="'+e(model.photo_url)+'">':'<span>▧</span>')+'<span><b>'+e(model.name)+'</b><small>'+(model.photo_id?'Usar foto fixa':'Foto não cadastrada')+'</small></span></button>').join('');
   }
-  async function sendManual(){
-    if(busy)return;
-    if(!draft.file||!draft.frame){message('Escolha o vídeo e o frame da personagem.',true);return;}
-    if(!canSend(draft))return;
-    draft.id=draft.id||crypto.randomUUID();draft.inputMode='manual_frame';
-    const entry=draft;if(!entries.includes(entry))entries.push(entry);
+  async function sendDraft(){
+    if(busy||!draft.file||!(draft.frame||draft.character)||!canSend(draft))return;
+    draft.id=draft.id||crypto.randomUUID();
+    draft.inputMode=draft.frame?'manual_frame':undefined;
+    const entry=draft;
     await send(entry);
-    if(!entries.includes(entry)&&draft===entry){if(draft.frameUrl)URL.revokeObjectURL(draft.frameUrl);draft={};}
-    drawDraft();
   }
   function drawEntries(){
     const list=root()?.querySelector('[data-gen-entries]');if(!list)return;
@@ -59,22 +70,41 @@
     if(display?.key==='recovering')return 'Prompt · aguardando nova tentativa automática';
     if(display?.label)return display.label;
     const child=job.production,m=job.meta||{},state=child?.genjutsu;
-    if(child?.result_video_id)return child.status==='ready'?'Vídeo pronto':'Vídeo salvo · encerrando task';
-    if(child?.genjutsu?.stopRequested)return 'Genjutsu · aguardando parada';
+    if(child?.result_video_id)return child.status==='ready'?'Vídeo pronto':'Vídeo salvo · processamento em andamento';
     if(child?.status==='failed'||job.status==='failed')return 'Precisa de atenção';
-    if(m.stage==='control_motion'){
+    if(child||m.stage==='control_motion'||m.stage==='motion'){
       if(state?.phase==='provider_waiting')return 'Prompt · aguardando nova tentativa automática';
       if(state?.phase==='quota_waiting')return 'Aguardando cota do Gemini';
-      if(state?.phase==='generating')return 'Gemini · preparando prompt';
+      if(state?.phase==='generating')return 'Gemini · criando o prompt';
       if(state?.phase==='processing'||state?.phase==='preparing')return 'Gemini · analisando as mídias';
-      if(child?.status==='running')return 'Genjutsu · gerando vídeo';
+      if(state?.providerStatus==='SUCCESS')return 'RunningHub concluiu · aguardando vídeo de saída';
+      if(state?.providerPending)return 'Aguardando vaga no RunningHub';
+      if(child?.status==='uploading')return 'Enviando ao RunningHub';
+      if(child?.status==='running')return 'GENJUTSU · gerando vídeo';
       if(child?.status==='queued')return 'Na fila da RunningHub';
-      return state?.phase==='complete'?'Prompt pronto · aguardando vaga':'Na fila do Gemini';
+      return state?.phase==='complete'?'Prompt pronto · aguardando vaga':'Aguardando análise do Gemini';
     }
     if(m.stage==='upscale')return job.status==='waiting'?'Na fila do Upscale':'Preparando foto · Upscale';
     if(m.stage==='face_swap')return job.status==='waiting'?'Na fila do Face Swap':'Preparando foto · Face Swap';
     if(m.stage==='frame_ready')return 'Frame pronto · aguardando a fila';
     return 'Preparando envio';
+  }
+  function workflowStep(job){
+    const child=job.production, state=child?.genjutsu, display=state?.display;
+    if(child?.result_video_id||display?.key==='complete'||child?.status==='ready')return 4;
+    if(display?.key==='capturing'||state?.providerStatus==='SUCCESS')return 4;
+    if(display?.key==='running'||child?.status==='running'||state?.providerStatus==='RUNNING'||child?.execution_confirmed)return 3;
+    if(['video_waiting','uploading','provider_queued'].includes(display?.key)||
+      state?.phase==='complete'||['uploading','queued'].includes(child?.status))return 2;
+    return child||['motion','control_motion','frame_ready'].includes(job.meta?.stage)?1:0;
+  }
+  function workflowMarkup(step,complete,active,halted){
+    const labels=['Envio','Prompt','Fila','Geração','Vídeo'];
+    return '<ol class="genjutsu-workflow" aria-label="Etapas do GENJUTSU 0">'+labels.map((label,index)=>{
+      const current=!complete&&index===step;
+      const state=complete||index<step?'done':current?(halted?'halted':'current'):'pending';
+      return '<li data-step-state="'+state+'"'+(current?' aria-current="step"':'')+'><span class="genjutsu-segment'+(current&&active?' moving':'')+'" aria-hidden="true"></span><span>'+label+'</span></li>';
+    }).join('')+'</ol>';
   }
   function retryMarkup(job){
     const p=job.production,d=p?.genjutsu?.display;
@@ -85,10 +115,10 @@
   function elapsedMarkup(job,terminal){
     const p=job.production,d=p?.genjutsu?.display;
     const start=Date.parse(d?.executionStartedAt||p?.started_at),end=Date.parse(d?.completedAt||p?.completed_at);
-    const execution=(d?d.executionConfirmed:p?.execution_confirmed)&&Number.isFinite(start);
+    const execution=(d?.executionConfirmed??p?.execution_confirmed)&&Number.isFinite(start);
     const clock=execution?'<span class="genjutsu-elapsed" data-gen-start="'+start+'" data-gen-end="'+(Number.isFinite(end)?end:0)+'" data-gen-done="'+(terminal?'1':'0')+'"></span>':
-      '<span class="genjutsu-elapsed">'+(terminal?'Execução · não iniciada':'Execução · aguardando início')+'</span>';
-    const wait=Date.parse(d?.waitingStartedAt||p?.created_at||job.created_at),waitEnd=Date.parse(d?.waitingEndedAt||p?.started_at||(terminal?p?.completed_at:null));
+      '';
+    const wait=Date.parse(d?.waitingStartedAt||p?.created_at||job.created_at),waitEnd=Date.parse(d?.waitingEndedAt||(execution?p?.started_at:null)||(terminal?(p?.completed_at||job.completed_at||p?.updated_at||job.updated_at):null));
     return clock+(Number.isFinite(wait)?'<span class="genjutsu-wait" data-gen-wait="'+wait+'" data-gen-wait-end="'+(Number.isFinite(waitEnd)?waitEnd:0)+'">Espera · 00:00</span>':'');
   }
   function tickElapsed(){
@@ -98,6 +128,7 @@
       const seconds=Math.max(0,Math.ceil((Number(el.dataset.genRetry)-Date.now())/1000));
       el.textContent=seconds?'Próxima tentativa do prompt em '+format(seconds):'Retomada do prompt pendente · aguardando o servidor';
     }
+    for(const el of root()?.querySelectorAll?.('[data-gen-node-start]')||[])el.textContent='Tempo observado no nó · '+format(Math.max(0,Math.floor(((Number(el.dataset.genNodeEnd)||Date.now())-Number(el.dataset.genNodeStart))/1000)));
     for(const el of root()?.querySelectorAll?.('[data-gen-wait]')||[])el.textContent='Espera · '+format(Math.max(0,Math.floor(((Number(el.dataset.genWaitEnd)||Date.now())-Number(el.dataset.genWait))/1000)));
     for(const el of root()?.querySelectorAll?.('[data-gen-start]')||[]){
       const seconds=Math.max(0,Math.floor(((Number(el.dataset.genEnd)||Date.now())-Number(el.dataset.genStart))/1000));
@@ -110,6 +141,31 @@
     return !job.meta?.dispatch_uncertain&&(job.meta?.stage==='control_motion'
       ?child?.status==='failed'&&child.genjutsu?.canRetry
       :job.status==='failed'&&job.meta?.provider_failed);
+  }
+  function pipelineProgressMarkup(job,live){
+    const child=job.production,raw=child?child.progress:job.progress;
+    if(!live||raw==null||raw===''||typeof raw==='boolean')return '';
+    const percent=Number(raw);
+    if(!Number.isFinite(percent)||percent<0||percent>100)return '';
+    const rounded=Math.round(percent);
+    return '<div class="genjutsu-pipeline-progress" style="display:grid!important;gap:5px!important;width:100%;min-width:0;box-sizing:border-box;margin:7px 0">'+
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap"><span style="font-size:11px!important;color:#bdc4cf!important">Progresso por etapas</span><strong style="font-size:18px!important;line-height:1.2;color:#eceff5!important;font-variant-numeric:tabular-nums">'+rounded+'%</strong></div>'+
+      '<div class="production-progress genjutsu-track" style="height:8px!important;width:100%!important;min-width:0;margin:0!important;background:#323840!important" role="progressbar" aria-label="Progresso por etapas do CloudentFlow (não é o percentual real do nó)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+rounded+'"><i style="width:'+rounded+'%;background:#79d7b4!important"></i></div></div>';
+  }
+  function telemetryMarkup(job){
+    const child=job.production,t=child?.genjutsu?.telemetry;
+    if(!t||t.taskId!==String(child?.runninghub_task_id||''))return child?.status==='running'?'<div class="genjutsu-node-progress" style="font-size:13px!important;line-height:1.45!important;color:#c5cbd3!important">Aguardando eventos de nós do RunningHub…</div>':'';
+    const current=t.current,active=child.status==='running',observed=Date.parse(t.observedAt);
+    const fresh=Number.isFinite(observed)&&Date.now()-observed<90000;
+    const label=current?(active&&fresh?'Nó em execução: ':'Último nó observado: ')+'#'+current.id+(current.name?' · '+current.name:''):'';
+    const progress=current&&Number.isFinite(current.value)&&Number.isFinite(current.max)&&current.max>0&&current.value>=0&&current.value<=current.max;
+    const history=(Array.isArray(t.history)?t.history:[]).slice(-40).reverse();
+    return '<div class="genjutsu-node-telemetry" style="display:grid!important;gap:8px!important;font-size:14px!important;line-height:1.4!important;min-width:0;width:100%;box-sizing:border-box;padding:10px 12px;margin:8px 0;border:1px solid #383b41;border-radius:9px;background:#17191d">'+
+      (label?'<div style="font-size:15px!important;font-weight:650!important;line-height:1.35!important;color:#f1f3f5!important;overflow-wrap:anywhere">'+e(label)+'</div>':'')+
+      (progress?'<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:23px!important;font-weight:700!important;line-height:1.1!important;color:#eaf5ff!important;font-variant-numeric:tabular-nums">'+Math.round(100*current.value/current.max)+'%</span><span style="font-size:13px!important;color:#cad1d9!important">'+e(current.value)+'/'+e(current.max)+' etapas do nó</span></div><div class="production-progress genjutsu-track" style="height:9px!important;width:100%!important;min-width:0;margin:0!important;background:#323840!important" role="progressbar" aria-label="Progresso real do nó" aria-valuemin="0" aria-valuemax="'+e(current.max)+'" aria-valuenow="'+e(current.value)+'"><i style="width:'+Math.round(100*current.value/current.max)+'%"></i></div>':'')+
+      (current?.startedAt?'<div style="font-size:13px!important;color:#d7dce3!important;font-variant-numeric:tabular-nums;line-height:1.4!important" data-gen-node-start="'+Date.parse(current.startedAt)+'" data-gen-node-end="'+(active&&fresh?0:observed)+'">Tempo observado no nó</div>':'')+
+      (history.length?'<details data-gen-node-history style="font-size:13px!important;color:#d7dce3!important"><summary style="font-size:13px!important;cursor:pointer">Histórico de nós ('+history.length+')</summary>'+history.map(n=>'<div style="overflow-wrap:anywhere;margin:4px 0">#'+e(n.id)+(n.name?' · '+e(n.name):'')+' · '+e(({executed:'Concluído',cached:'Cache',advanced:'Avançou',failed:'Falhou',interrupted:'Interrompido'})[n.state]||'Observado')+(n.startedAt&&n.endedAt?' · '+Math.max(0,Math.round((Date.parse(n.endedAt)-Date.parse(n.startedAt))/1000))+'s':'')+'</div>').join('')+'</details>':'')+
+      '</div>';
   }
   function drawJobs(){
     const section=root(),node=section?.querySelector('[data-gen-jobs]');if(!node)return;
@@ -129,52 +185,53 @@
       const child=job.production,hasResult=!!child?.result_video_id,failed=child?.status==='failed'||job.status==='failed';
       const retry=canRetry(job),retrying=pendingRetries.has(job.id);
       const cancelled=job.status==='cancelled'||child?.status==='cancelled';
-      const stopping=!!child?.genjutsu?.stopRequested;
-      const finished=child?.status==='ready'||job.status==='ready'||cancelled;
+      const finished=(child?.status||job.status)==='ready'||cancelled;
       const old503=(child?.last_error||job.last_error)==='Gemini recusou a operação (HTTP 503).';
-      const uncertain=job.meta?.dispatch_uncertain===true;
+      const uncertain=job.meta?.dispatch_uncertain===true||child?.genjutsu?.dispatchUncertain===true;
       const error=uncertain?'A RunningHub não devolveu o ID da tarefa. Confira o histórico de tarefas antes de reenviar.':old503?'Gemini temporariamente indisponível (503). Seus arquivos foram preservados.':child?.last_error||job.last_error;
-      const state=cancelled?'cancelled':failed?'failed':finished?'ready':child?.status==='running'?'running':'waiting';
+      const state=cancelled?'cancelled':failed?'failed':finished?'ready':child?.status==='running'?'running':child?.status==='queued'?'queued':'waiting';
       const label=retrying?'Retomando…':cancelled?'Cancelado':uncertain?'Envio sem confirmação':phase(job);
-      const canStop=!finished&&!failed&&!stopping&&job.meta?.stage==='control_motion';
       const live=!finished&&!failed,d=child?.genjutsu?.display;
-      const activity=live&&(d?d.activity:['generating','processing','preparing'].includes(child?.genjutsu?.phase)||['uploading','running'].includes(child?.status));
-      const value=d?.progress,validProgress=live&&value&&Number.isFinite(value.value)&&Number.isFinite(value.max)&&value.max>0;
+      const activity=live&&(d?d.activity:['generating','processing','preparing'].includes(child?.genjutsu?.phase)||['uploading','running'].includes(child?.status||job.status));
+      const value=d?.progress,validProgress=live&&value&&Number.isFinite(value.value)&&Number.isFinite(value.max)&&value.max>0&&value.value>=0&&value.value<=value.max;
       const progress=validProgress?Math.round(value.value/value.max*100):null;
-      const bar=live?'<div class="production-progress genjutsu-track '+(activity&&!validProgress?'indeterminate animated':'')+' '+(!activity?'is-waiting':'')+'" role="progressbar" aria-label="'+e(label)+'"'+(validProgress?' aria-valuemin="0" aria-valuemax="'+value.max+'" aria-valuenow="'+value.value+'"':'')+' aria-valuetext="'+e(label)+'"><i'+(validProgress?' style="width:'+progress+'%"':'')+'></i></div>':'';
-      const execution=Boolean(d?.executionConfirmed??child?.execution_confirmed);
-      const steps=activity&&execution&&child?.status==='running'
-        ?'<small class="studio-active-steps">Prompt ✓ <span aria-hidden="true">→</span> <b>Gerando vídeo</b> <span aria-hidden="true">→</span> Resultado</small>':'';
-      const detail=validProgress?'<small class="genjutsu-node-progress">Etapa atual · node '+e(value.node)+' · '+value.value+'/'+value.max+'</small>':'';
+      const bar=validProgress?'<div class="production-progress genjutsu-track" role="progressbar" aria-label="Progresso do nó atual" aria-valuemin="0" aria-valuemax="'+value.max+'" aria-valuenow="'+value.value+'"><i style="width:'+progress+'%"></i></div>':'';
+      const step=workflowStep(job);
+      const detail=validProgress?'<small class="genjutsu-node-progress">'+(value.node!=null?'Nó '+e(value.node)+' · ':'')+value.value+'/'+value.max+'</small>':'';
       const id=e(job.id),n=jobs.length-i,model=job.meta?.character_name||(job.meta?.input_mode==='manual_frame'?'Frame enviado':'Modelo');
       const media=job.media,hasFrame=media?.frame!==false,hasOriginal=media?.original!==false;
       const prioritized=!!(job.queue_priority_at||child?.queue_priority_at);
       const canPrioritize=!finished&&!failed&&!['uploading','queued','running'].includes(child?.status)&&(!child||child.status==='motion_waiting');
-      const actions=(canPrioritize?'<button type="button" class="btn" data-priority="'+id+'">'+(prioritized?'Remover prioridade':'Priorizar')+'</button>':'')+(hasResult?'<button type="button" class="btn" data-download="'+id+'">Baixar vídeo</button>':'')+
+      const actions=(canPrioritize?'<button type="button" class="btn" data-priority="'+id+'">'+(prioritized?'Remover prioridade':'Priorizar')+'</button>':'')+
         (hasFrame?'<button type="button" class="btn studio-frame-action" data-frame="'+id+'">Ver frame</button><button type="button" class="btn" hidden data-verified-frame data-download-frame="'+id+'">Baixar frame</button><small data-missing-frame hidden>Frame indisponível</small>':'<small>Frame indisponível</small>')+
         (hasOriginal?'<button type="button" class="btn" data-original="'+id+'">Vídeo original</button><button type="button" class="btn" hidden data-verified-original data-download-original="'+id+'">Baixar vídeo original</button>':'')+
         (failed&&media?.reuseOriginal?'<button type="button" class="btn" hidden data-verified-original data-use-video="'+id+'">Usar vídeo</button>':'')+
         (failed&&media?.reuseFrame?'<button type="button" class="btn" hidden data-verified-frame data-use-frame="'+id+'">Usar frame</button>':'')+
         '<button type="button" class="btn" data-prompt="'+id+'">Visualizar prompt</button>'+
-        (child?.status==='ready'?'<button type="button" class="btn" data-trial="'+id+'">Reels Teste</button><button type="button" class="btn" data-bulk="'+id+'">Mandar para lote</button>':'')+
-        (canStop?'<button type="button" class="btn danger" data-stop="'+id+'">Parar</button>':'');
+        (child?.status==='ready'?'<button type="button" class="btn" data-trial="'+id+'">Reels Teste</button><button type="button" class="btn" data-bulk="'+id+'">Mandar para lote</button>':'');
       const hidden=queueFilter==='ready'?!hasResult:queueFilter==='running'?(finished||failed):false;
-      const generated=child?.completed_at||job.completed_at;
+      const generated=child?.completed_at||job.completed_at||job.created_at;
+      const filename=job.meta?.source_file_name||job.original_file_name||'Vídeo '+n;
       return '<article class="gv3-job genjutsu-card '+(finished?'is-complete':'')+'" '+(hidden?'hidden':'')+' data-studio-state="'+(activity?'active':state==='cancelled'?'failed':state)+'" data-gen-state="'+e(d?.key||state)+'" data-gen-job="'+id+'">'+
-        '<header class="gv3-job-header"><div class="gv3-job-identity"><strong class="gv3-job-title">Vídeo '+n+'</strong><span class="gv3-mode-tag studio-identity studio-model-tag" data-character="'+e(job.meta?.character_id||'')+'">'+e(model)+'</span>'+(prioritized?'<small class="gv3-mode-tag">Prioridade</small>':'')+(child?.scheduled?'<small class="gv3-mode-tag">Agendado</small>':'')+'</div><time class="gv3-job-time">'+e(new Date(generated||job.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))+'</time></header>'+
-        '<div class="gv3-showcase"><div class="gv3-feature"><'+(hasResult?'div':'button type="button"')+' class="production-media-cell" '+(hasResult?'data-preview':'data-original')+'="'+id+'" aria-label="'+(hasResult?'Ver resultado':'Ver vídeo original')+' · Vídeo '+n+'" title="'+e(job.meta?.source_file_name||job.original_file_name)+'"><span class="production-media-preview-shell" '+(hasFrame?'data-job-media="'+id+'"':'data-thumb-unavailable')+'><span class="genjutsu-preview-placeholder">'+(hasFrame?'▶':'Sem prévia')+'</span></span></'+(hasResult?'div':'button')+'><span class="gv3-ratio">9:16</span></div>'+
-        '<div class="gv3-showcase-controls"><p class="gv3-feature-title">PRÉVIA VERTICAL · 9:16</p><div class="production-job-state">'+bar+
-        '<span class="production-status '+state+'" role="status">'+(activity?'<i class="genjutsu-activity" aria-hidden="true"></i>':'')+e(label)+'</span>'+steps+detail+retryMarkup(job)+
-        (!finished?'<div class="genjutsu-times">'+elapsedMarkup(job,failed||cancelled)+'</div>':'')+
-        (error?'<em role="alert" title="'+e(error)+'">'+e(error)+'</em>':'')+'</div><b class="gv3-option-heading">Versão para agenda</b><div class="gv3-selected-note">Original do RunningHub · qualidade preservada</div>'+
-        '<div class="production-job-actions gv3-primary-actions">'+(hasResult?'<button type="button" class="btn" data-preview="'+id+'">Ver resultado</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
-        (hasResult?'<button type="button" class="btn primary" data-calendar="'+id+'"'+(child.status==='ready'?'':' disabled aria-describedby="gen-calendar-wait-'+id+'"')+'>Adicionar ao calendário</button>'+(child.status==='ready'?'':'<small id="gen-calendar-wait-'+id+'" role="status">O agendamento será liberado quando a finalização da task terminar.</small>'):'')+
+        '<header class="gv3-job-header"><div class="gv3-job-identity"><strong class="gv3-job-title" title="'+e(filename)+'">'+e(filename)+'</strong><span class="gv3-mode-tag studio-identity studio-model-tag" data-character="'+e(job.meta?.character_id||'')+'">'+e(model)+'</span>'+(prioritized?'<small class="gv3-mode-tag">Prioridade</small>':'')+(child?.scheduled?'<small class="gv3-mode-tag">Agendado</small>':'')+'</div>'+(generated?'<time class="gv3-job-time">'+e(new Date(generated).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}))+'</time>':'')+
+        '<details class="genjutsu-more"><summary aria-label="Mais ações de '+e(filename)+'" title="Mais ações">⋯</summary><div class="genjutsu-menu">'+actions+'<button type="button" class="btn danger" data-delete="'+id+'">Excluir</button></div></details></header>'+
+        '<div class="gv3-showcase"><div class="gv3-feature"><button type="button" class="production-media-cell" '+(hasResult?'data-preview':'data-original')+'="'+id+'" aria-label="'+(hasResult?'Ver resultado':'Ver vídeo original')+' · Vídeo '+n+'" title="'+e(job.meta?.source_file_name||job.original_file_name)+'"><span class="production-media-preview-shell" '+(hasFrame||hasResult?'data-job-media="'+id+'"':'data-thumb-unavailable')+'><span class="genjutsu-preview-placeholder">'+(hasFrame||hasResult?'▶':'Sem prévia')+'</span></span></button></div>'+
+        '<div class="gv3-showcase-controls"><div class="production-job-state">'+
+        '<span class="production-status '+state+'" role="status">'+(activity?'<i class="genjutsu-activity" aria-hidden="true"></i>':'')+e(label)+'</span>'+
+        workflowMarkup(step,finished&&!cancelled,activity&&!validProgress,failed||cancelled||uncertain)+pipelineProgressMarkup(job,live&&!uncertain)+bar+detail+telemetryMarkup(job)+retryMarkup(job)+
+        '<div class="genjutsu-times">'+elapsedMarkup(job,finished||failed)+'</div>'+
+        (error?'<em role="alert" title="'+e(error)+'">'+e(error)+'</em>':'')+'</div>'+
+        '<div class="production-job-actions gv3-primary-actions"'+(hasResult||retry?'':' hidden')+'>'+(hasResult?'<button type="button" class="btn primary" data-preview="'+id+'">Ver vídeo</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
+        (hasResult?'<button type="button" class="btn" data-calendar="'+id+'"'+(child.status==='ready'?'':' disabled aria-describedby="gen-calendar-wait-'+id+'"')+'>Agendar</button>'+(child.status==='ready'?'':'<small id="gen-calendar-wait-'+id+'" role="status">O agendamento será liberado quando a finalização da task terminar.</small>'):'')+
         (retry?'<button type="button" class="btn" data-retry="'+id+'"'+(retrying?' disabled aria-busy="true"':'')+'>'+(retrying?'Retomando…':'Tentar novamente')+'</button>':'')+
-        '<button type="button" class="btn danger" data-delete="'+id+'">Excluir</button><details class="genjutsu-more"><summary aria-label="Ações do Vídeo '+n+'" title="Mais ações">⋯</summary><div class="genjutsu-menu">'+actions+'</div></details></div></div></div></article>';
-    }).join('')||'<div class="production-empty"><span>◎</span><b>Sua fila está vazia</b><small>Adicione vídeo + frame acima para começar.</small></div>';
+        '</div></div></div></article>';
+    }).join('')||'<div class="production-empty"><b>Nenhum vídeo na fila</b><small>Adicione um vídeo e uma foto em Nova geração.</small></div>';
     if(markup===jobsMarkup&&node.innerHTML)return;
+    const expandedHistory=new Set([...node.querySelectorAll?.('[data-gen-node-history][open]')||[]].map(el=>el.closest?.('[data-gen-job]')?.dataset.genJob));
     const openMenu=node.querySelector?.('.genjutsu-more[open]')?.closest?.('[data-gen-job]')?.dataset.genJob;
-    jobsMarkup=markup;previewObserver?.disconnect();node.innerHTML=markup;tickElapsed();
+    jobsMarkup=markup;previewObserver?.disconnect();node.innerHTML=markup;
+    for(const row of node.querySelectorAll?.('[data-gen-job]')||[])if(expandedHistory.has(row.dataset.genJob)){const h=row.querySelector('[data-gen-node-history]');if(h)h.open=true;}
+    tickElapsed();
     if(openMenu){const details=node.querySelector?.('[data-gen-job="'+openMenu+'"] .genjutsu-more');if(details)details.open=true;}
     for(const row of node.querySelectorAll?.('[data-gen-job]')||[])if(pendingActions.has(row.dataset.genJob))for(const button of row.querySelectorAll('button')){button.disabled=true;button.setAttribute('aria-busy','true');}
     const targets=node.querySelectorAll?.('[data-job-media]')||[];
@@ -236,11 +293,6 @@
         if(!current())return;
         const img=document.createElement('img');
         img.alt='';img.loading='lazy';
-        const resultJob=jobs.find(j=>j.id===id);
-        if(resultJob?.production?.result_video_id){
-          const output=await previewURL(id,'result');if(!current())return;
-          const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.poster=result.url;video.src=output.url;video.className='gv3-featured-video';target.replaceChildren(video);return;
-        }
         img.style.cssText='display:block;width:100%;height:100%;object-fit:contain';
         img.addEventListener('error',()=>{
           if(!current())return;
@@ -253,6 +305,22 @@
       }catch{
         if(kind==='verified-frame')unavailable();
         else await render('verified-frame');
+      }
+    }
+    const job=jobs.find(j=>j.id===id);
+    if(job?.production?.result_video_id){
+      try{
+        const [output,poster]=await Promise.all([
+          previewURL(id,'result'),
+          job.media?.frame===false?null:previewURL(id,'frame').catch(()=>null)
+        ]);
+        if(!current())return;
+        const video=document.createElement('video');video.playsInline=true;video.preload='metadata';video.className='gv3-featured-video';video.setAttribute('aria-hidden','true');
+        if(poster?.url)video.poster=poster.url;
+        video.addEventListener('error',unavailable,{once:true});
+        video.src=output.url;target.replaceChildren(video);return;
+      }catch{
+        if(job.media?.frame===false){unavailable();return;}
       }
     }
     await render('frame');
@@ -319,21 +387,28 @@
     reset();if(!owner||!active())return;
     if(loading){if(afterMutation)refreshAgain=true;return;}
     loading=true;const uid=owner,rev=revision,queueRev=jobsRevision;
+    let queueLoaded=false;
     try{
       const result=await cloudFetch('?resource=image-pipeline&workflow=genjutsu');
       if(uid!==cloudSession?.user?.id||rev!==revision)return;
+      queueLoaded=true;
+      if(readingFailed){readingFailed=false;message('',true);nextRefresh=0;}
       if(queueRev===jobsRevision){jobs=(result.jobs||[]).filter(j=>j.meta?.video_workflow?.key==='genjutsu');drawJobs();}
       if(!characters.length){const r=await cloudFetch('?resource=image-pipeline-characters&metadata=1');if(uid!==cloudSession?.user?.id||rev!==revision)return;characters=(r.characters||[]).map(c=>({id:c.id,name:c.name}));drawEntries();}
       if(!fixedModels.length){const r=await cloudFetch('?resource=image-pipeline-genjutsu-models');if(uid!==cloudSession?.user?.id||rev!==revision)return;fixedModels=r.models||[];drawDraft();}
       if(Date.now()-lastCheck>60000){
-        const url=(window.CloudentConfig?.supabaseUrl||'')+'/functions/v1/cloudent-genjutsu';
-        const response=await fetch(url,{headers:{Authorization:'Bearer '+cloudSession.access_token,apikey:SUPABASE_KEY},cache:'no-store',signal:AbortSignal.timeout(15000)});
+        const status=await cloudFetch('?resource=genjutsu-readiness',{signal:AbortSignal.timeout(20000)});
         if(uid!==cloudSession?.user?.id||rev!==revision)return;
-        if(!response.ok)throw new Error('Não foi possível confirmar a configuração do Genjutsu.');
-        const status=await response.json();const limit=root()?.querySelector('[data-gen-prompt-limit]');if(limit)limit.value=String(status.queue?.promptConcurrency||1);readiness=status.active?status.readiness:null;lastCheck=Date.now();
+        const limit=root()?.querySelector('[data-gen-prompt-limit]');if(limit)limit.value=String(status.queue?.promptConcurrency||1);readiness=status.active?status.readiness:null;lastCheck=Date.now();
         const label=root()?.querySelector('[data-gen-config]');if(label)label.textContent=readiness?.ready?(status.queue?.promptConcurrency===1?'LLM conectada · fila serial · 1 vídeo por vez':'LLM conectada · Ultra 84 GB · até 2 vídeos · prompts independentes'):readiness?.runninghub?.available?'RunningHub disponível · use um prompt manual enquanto o Gemini estiver indisponível.':'Configuração pendente no servidor. Nenhum envio será iniciado.';drawEntries();
       }
-    }catch(error){if(uid===cloudSession?.user?.id&&rev===revision)message(error.message,true);}
+    }catch(error){
+      if(uid===cloudSession?.user?.id&&rev===revision){
+        const reconnecting=!queueLoaded&&(error.status===503||error.status===502||error.status===504||error.name==='TypeError');
+        if(reconnecting){readingFailed=true;nextRefresh=Date.now()+20000;}
+        message(reconnecting?'Conexão instável. Mostrando a última fila carregada e tentando reconectar.':error.message,true);
+      }
+    }
     finally{if(rev===revision){loading=false;if(refreshAgain){refreshAgain=false;void refresh();}}}
   }
   async function duration(entry){
@@ -347,7 +422,7 @@
     });return entry.duration;
   }
   async function send(onlyEntry){
-    reset();if(busy||!entries.length||!canSend(onlyEntry))return;
+    reset();if(busy||!(onlyEntry||entries.length)||!canSend(onlyEntry))return;
     const pending=onlyEntry?[onlyEntry]:entries.filter(x=>x.inputMode!=='manual_frame');
     if(pending.some(x=>x.inputMode!=='manual_frame'&&!x.character)){message('Escolha a modelo de cada vídeo.',true);return;}
     busy=true;drawEntries();const uid=owner,rev=revision;message('',true);
@@ -358,16 +433,18 @@
           entry.locked=true;drawEntries();message('Preparando '+entry.file.name+'…');
           const seconds=await duration(entry);
           if(entry.inputMode==='manual_frame'&&!entry.frame)throw new Error('Escolha o frame da personagem.');
-          entry.frame=entry.frame||new File([await extractFirstFrameBlob(entry.url)],'primeiro-frame.jpg',{type:'image/jpeg'});
+          const frame=entry.frame||(entry.autoFrame??=new File([await extractFirstFrameBlob(entry.url,{skipBlank:true})],'primeiro-frame.jpg',{type:'image/jpeg'}));
           if(uid!==cloudSession?.user?.id||rev!==revision)throw new Error('Sessão alterada.');
           const describe=file=>({name:file.name,type:file.type,size:file.size});
-          const ticket=await request('image-pipeline-ticket',{source:'face_swap_natural',job_id:entry.id,...(entry.inputMode==='manual_frame'?{input_mode:'manual_frame',manual_prompt:entry.manualPrompt||undefined,reuse:entry.reuse,...(entry.fixedModel?{model_key:entry.fixedModel.key,photo_id:entry.fixedModel.photo_id}:{})}:{character_id:entry.character}),workflow_key:'genjutsu',duration_seconds:seconds,original:describe(entry.file),reference:describe(entry.frame)});
-          if(!ticket.registered){if(!entry.reuse?.original)await uploadFaceSwapPart(ticket.original,entry.file,()=>{});if(ticket.reference&&!entry.reuse?.reference)await uploadFaceSwapPart(ticket.reference,entry.frame,()=>{});if(uid!==cloudSession?.user?.id||rev!==revision)throw new Error('Sessão alterada.');await request('image-pipeline-complete',{job_id:entry.id});}
+          const ticket=await request('image-pipeline-ticket',{source:'face_swap_natural',job_id:entry.id,...(entry.inputMode==='manual_frame'?{input_mode:'manual_frame',manual_prompt:entry.manualPrompt||undefined,reuse:entry.reuse,...(entry.fixedModel?{model_key:entry.fixedModel.key,photo_id:entry.fixedModel.photo_id}:{})}:{character_id:entry.character}),workflow_key:'genjutsu',duration_seconds:seconds,original:describe(entry.file),reference:describe(frame)});
+          if(!ticket.registered){if(!entry.reuse?.original)await uploadFaceSwapPart(ticket.original,entry.file,()=>{});if(ticket.reference&&!entry.reuse?.reference)await uploadFaceSwapPart(ticket.reference,frame,()=>{});if(uid!==cloudSession?.user?.id||rev!==revision)throw new Error('Sessão alterada.');await request('image-pipeline-complete',{job_id:entry.id});}
           if(uid!==cloudSession?.user?.id||rev!==revision)break;
-          entries=entries.filter(x=>x!==entry);URL.revokeObjectURL(entry.url);message('Envio confirmado. A produção continua na nuvem.');
+          entries=entries.filter(x=>x!==entry);URL.revokeObjectURL(entry.url);
+          if(draft===entry){if(draft.frameUrl)URL.revokeObjectURL(draft.frameUrl);draft={};}
+          message(entry.inputMode==='manual_frame'?'Envio confirmado · GENJUTSU 0.':'Envio confirmado · Face Swap → GENJUTSU 0.');
         }catch(error){entry.error=error.message;message(error.message,true);if(uid!==cloudSession?.user?.id||rev!==revision)break;}
       }
-    }finally{busy=false;drawEntries();await refresh();}
+    }finally{busy=false;drawEntries();await refresh(true);}
   }
   function setDraftMedia(kind,file,url,reused){
     const video=kind==='video',key=video?'url':'frameUrl',part=video?'original':'reference';
@@ -375,7 +452,7 @@
     draft[video?'file':'frame']=file;draft[key]=url;
     if(draft.reuse)delete draft.reuse[part];
     if(reused)(draft.reuse||={})[part]=reused;
-    if(video)delete draft.duration;
+    if(video){delete draft.duration;delete draft.autoFrame;}
     delete draft.error;
     drawDraft();
   }
@@ -409,43 +486,66 @@
         });
       }
       message(confirmed.size?(all?confirmed.size+' de '+ids.length+' vídeos voltaram à fila.':'Vídeo voltou à fila.'):'');
-      if(failures.length)message(failures.map(f=>f.error).filter(Boolean).filter((value,index,items)=>items.indexOf(value)===index).join(' ')||'Não foi possível retomar os vídeos.',true);
+      if(failures.length)message(failures.map(f=>f.user_message||f.error).filter(Boolean).filter((value,index,items)=>items.indexOf(value)===index).join(' ')||'Não foi possível retomar os vídeos.',true);
       void refresh(true);
     }catch(error){if(rev===revision){message('');message(error.message,true);}}
     finally{if(rev===revision){retryingAll=false;ids.forEach(id=>pendingRetries.delete(id));drawJobs();}}
   }
   function confirmDelete(button){
     const id=button.dataset.delete,job=jobs.find(job=>job.id===id),uid=owner,rev=revision;
-    if(!job||pendingActions.has(id))return;
+    if(!job||pendingActions.has(id)||pendingRetries.has(id))return;
     const host=document.getElementById('modalHost');if(!host)return;
+    const menu=button.closest?.('.genjutsu-more');if(menu)menu.open=false;
     closeModal();
-    host.innerHTML='<div class="modal gen-delete-confirm" data-gen-modal role="dialog" aria-modal="true" aria-label="Excluir produção"><div class="modal-box"><div class="modal-head"><b>Excluir produção?</b></div><div class="gen-delete-copy"><p>A produção será removida desta lista. Os arquivos e os agendamentos existentes serão preservados.</p><p>A produção sai desta lista imediatamente. Arquivos e agendamentos existentes serão preservados; tarefas em andamento continuam sendo reconciliadas em segundo plano.</p></div><div class="toolbar"><button type="button" class="btn" data-gen-close>Voltar</button><button type="button" class="btn danger" data-confirm-delete>Excluir produção</button></div></div></div>';
-    const modal=host.querySelector('[data-gen-modal]');
-    modal.onclick=event=>{
+    host.innerHTML='<div class="modal gen-delete-confirm" data-gen-modal role="dialog" aria-modal="true" aria-label="Excluir produção"><div class="modal-box"><div class="modal-head"><b>Excluir produção?</b></div><div class="gen-delete-copy"><p>O card sairá da fila. Os arquivos e agendamentos serão preservados. Tarefas remotas em andamento continuam sendo reconciliadas.</p><p data-gen-delete-message role="status" aria-live="polite"></p></div><div class="toolbar"><button type="button" class="btn" data-gen-close>Voltar</button><button type="button" class="btn danger" data-confirm-delete>Excluir produção</button></div></div></div>';
+    const modal=host.querySelector('[data-gen-modal]'),status=modal.querySelector('[data-gen-delete-message]');
+    const confirmButton=modal.querySelector('[data-confirm-delete]'),back=modal.querySelector('[data-gen-close]');
+    let submitting=false;
+    const current=()=>uid===cloudSession?.user?.id&&uid===owner&&rev===revision&&active();
+    modal.onclick=async event=>{
+      if(submitting)return;
       if(event.target===modal||event.target.closest('[data-gen-close]')){closeModal();return;}
       if(!event.target.closest('[data-confirm-delete]'))return;
-      closeModal();
-      if(uid===cloudSession?.user?.id&&uid===owner&&rev===revision&&active()&&jobs.some(job=>job.id===id))void action(button,true);
+      if(!current()||!jobs.some(job=>job.id===id)){closeModal();return;}
+      submitting=true;pendingActions.add(id);confirmButton.disabled=true;back.disabled=true;
+      confirmButton.textContent='Excluindo…';status.textContent='Aguardando confirmação do servidor…';message('',true);
+      try{
+        const result=await request('image-pipeline-job',{id},'DELETE');
+        if(!current())return;
+        if(!result?.ok)throw new Error(result?.user_message||result?.error||'Não foi possível confirmar a exclusão.');
+        if(result.confirmation_pending)message('Exclusão pendente: aguardando confirmação do encerramento no RunningHub.');
+        else {jobs=jobs.filter(job=>job.id!==id);jobsRevision++;drawJobs();message('Produção excluída.');}
+        if(modal.isConnected)closeModal();
+        void refresh(true);
+      }catch(error){
+        if(current()){status.textContent=error.message;message(error.message,true);}
+      }finally{
+        if(rev===revision){pendingActions.delete(id);submitting=false;confirmButton.disabled=false;back.disabled=false;confirmButton.textContent='Excluir produção';}
+      }
     };
     modal.onkeydown=event=>{
-      if(event.key==='Escape'){event.preventDefault();closeModal();}
+      if(event.key==='Escape'){event.preventDefault();if(!submitting)closeModal();}
       if(event.key==='Tab'){
-        const controls=[...modal.querySelectorAll('button')];
+        const controls=[...modal.querySelectorAll('button')].filter(el=>!el.disabled);
+        if(!controls.length){event.preventDefault();return;}
         if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1)?.focus();}
         else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0]?.focus();}
       }
     };
-    modal.querySelector('[data-gen-close]')?.focus();
+    back?.focus();
   }
-  async function action(button,deleteConfirmed=false){
-    if(button.dataset.delete&&!deleteConfirmed)return confirmDelete(button);
+  async function action(button){
+    if(button.dataset.delete)return confirmDelete(button);
     const menu=button.closest?.('.genjutsu-more');if(menu)menu.open=false;
     const id=button.dataset.preview||button.dataset.original||button.dataset.frame||button.dataset.prompt||button.dataset.download||button.dataset.downloadFrame||button.dataset.downloadOriginal||button.dataset.useVideo||button.dataset.useFrame||button.dataset.calendar||button.dataset.trial||button.dataset.bulk||button.dataset.retry||button.dataset.stop||button.dataset.priority||button.dataset.delete;
     if(!id||pendingActions.has(id)||pendingRetries.has(id))return;
     if(button.dataset.retry)return retryJobs([id]);
     pendingActions.add(id);
-    const label=button.textContent;button.disabled=true;button.setAttribute('aria-busy','true');const uid=owner,rev=revision;
-    button.textContent=button.dataset.download?'Baixando…':button.dataset.calendar?'Abrindo…':button.dataset.delete?'Excluindo…':button.dataset.stop?'Parando…':label;
+    // Keep media and icon children intact: setting textContent even to the old
+    // text destroys the thumbnail's img/video and preview shell.
+    const label=button.textContent,busyLabel=button.dataset.download?'Baixando…':button.dataset.calendar?'Abrindo…':button.dataset.stop?'Parando…':null;
+    button.disabled=true;button.setAttribute('aria-busy','true');const uid=owner,rev=revision;
+    if(busyLabel!==null&&!button.classList.contains?.('production-media-cell'))button.textContent=busyLabel;
     try{
       if(button.dataset.downloadFrame||button.dataset.downloadOriginal||button.dataset.useVideo||button.dataset.useFrame){
         const reuse=!!(button.dataset.useVideo||button.dataset.useFrame),video=!!(button.dataset.downloadOriginal||button.dataset.useVideo);
@@ -465,22 +565,10 @@
       }
       if(button.dataset.preview){await showStudioResult(id);return;}
       if(button.dataset.original||button.dataset.frame||button.dataset.prompt){await showMedia(id,button.dataset.prompt?'prompt':button.dataset.original?'original':'frame');return;}
-      if(button.dataset.stop){
-        if(!confirm('Parar esta produção do GENJUTSU? A geração em andamento pode ser perdida. Seus arquivos não serão excluídos.'))return;
-        const result=await request('image-pipeline-stop',{id},'PATCH');
-        message(result.result_ready?'Vídeo salvo antes da parada.':result.stopped?'Produção parada.':result.already_finished?'A tarefa já terminou.':'Parada solicitada ao RunningHub. Aguarde a confirmação.');
-      }
-      else if(button.dataset.priority){
+      if(button.dataset.priority){
         const job=jobs.find(j=>j.id===id),prioritized=!!(job?.queue_priority_at||job?.production?.queue_priority_at);
         await request('image-pipeline-priority',{id,prioritized:!prioritized},'PATCH');
         message(prioritized?'Prioridade removida.':'Prioridade salva. A geração atual continuará normalmente.');
-      }
-      else if(button.dataset.delete){
-        const result=await request('image-pipeline-job',{id},'DELETE');
-        if(uid!==cloudSession?.user?.id||rev!==revision)return;
-        if(!result?.ok)throw new Error(result?.error||'Não foi possível confirmar a exclusão. Tente novamente.');
-        if(result.confirmation_pending)message('Exclusão pendente: aguardando confirmação do encerramento no RunningHub.');
-        else {jobs=jobs.filter(job=>job.id!==id);jobsRevision++;drawJobs();message('Produção excluída.');}
       }
       else if(button.dataset.calendar){
         const job=jobs.find(j=>j.id===id),production=job?.production;
@@ -503,7 +591,7 @@
     }catch(error){if(uid===cloudSession?.user?.id&&rev===revision)message(error.message,true);}
     finally{
       if(rev===revision){
-        pendingActions.delete(id);button.disabled=false;button.textContent=label;button.removeAttribute('aria-busy');
+        pendingActions.delete(id);button.disabled=false;if(busyLabel!==null&&!button.classList.contains?.('production-media-cell'))button.textContent=label;button.removeAttribute('aria-busy');
         for(const row of root()?.querySelectorAll?.('[data-gen-job]')||[])if(row.dataset.genJob===id){
           for(const control of row.querySelectorAll('button[aria-busy="true"]')){control.disabled=false;control.removeAttribute('aria-busy');}
         }
@@ -514,11 +602,11 @@
     reset();const existing=root();if(existing&&existing.dataset.owner===owner){refresh();return;}
     container.classList.remove('motion-control-mode');container.classList.add('studio-page');mediaRevision++;
     const tabs=[['motion_control','Motion Control V7'],['genjutsu','GENJUTSU 0']].map(([key,name])=>'<button class="production-workflow-tab '+(key==='genjutsu'?'active':'')+'" type="button" role="tab" aria-selected="'+(key==='genjutsu')+'" onclick="CloudentMotionControl.setMode(\''+key+'\')">'+name+'</button>').join('');
-    const inputs=[['video','Vídeo de referência','video/mp4,video/webm,video/quicktime','▶'],['frame','Frame / personagem','image/jpeg,image/png,image/webp','▧']].map(([kind,label,accept,icon])=>'<div class="production-drop production-drop-live" data-gen-drop="'+kind+'" tabindex="0" role="button" aria-label="Escolher '+label+'"><input id="genjutsu-'+kind+'" type="file" data-gen-file="'+kind+'" accept="'+accept+'" hidden><div class="production-upload-preview"><span class="production-drop-icon">'+icon+'</span></div><button type="button" class="production-draft-clear" data-clear="'+kind+'" aria-label="Remover '+label+'">×</button><label class="production-upload-overlay" for="genjutsu-'+kind+'"><b class="production-upload-title">'+label+'</b><small class="production-upload-meta">Clique para escolher o arquivo</small></label></div>').join('');
-    container.innerHTML='<div class="ui3-page-head production-head"><div><span class="ui3-eyebrow">PRODUÇÃO IA</span><h2>GENJUTSU 0</h2><p>Prepare seus arquivos, acompanhe a fila e confira o resultado.</p></div></div><div class="production-workflow-tabs" role="tablist" aria-label="Fluxo da Produção IA">'+tabs+'</div>'+
-      (window.CloudentPoints?.header()||'')+'<section data-genjutsu-root data-owner="'+e(owner)+'"><div class="genjutsu-upload-workspace"><div class="genjutsu-compose"><div class="gv3-panel production-upload-card"><div class="ui3-panel-head"><div><span>Novo job</span><h3>Gerar com LLM</h3></div></div><p class="production-note">Escolha Jujuh ou Sahry para usar a foto fixa, ou envie seu próprio frame. A LLM prepara o prompt automaticamente.</p><div class="genjutsu-fixed-models" data-gen-fixed-models></div><div class="production-input-grid">'+inputs+'</div><details class="studio-prompt"><summary>Prompt manual (opcional)</summary><label class="genjutsu-manual-prompt"><textarea aria-label="Prompt manual" data-manual-prompt rows="4" maxlength="64000" placeholder="Deixe em branco para gerar o prompt automaticamente."></textarea></label></details><button type="button" class="btn primary production-add-btn" data-send-manual disabled>Adicionar à fila</button><div class="production-note">O processamento continua no servidor. Acompanhe as etapas na fila abaixo.</div><p data-draft-error role="alert"></p></div></div></div>'+
+    const inputs=[['video','Vídeo de referência','video/mp4,video/webm,video/quicktime','▶'],['frame','Foto da personagem','image/jpeg,image/png,image/webp','▧']].map(([kind,label,accept,icon])=>'<div class="production-drop production-drop-live" data-gen-drop="'+kind+'" tabindex="0" role="button" aria-label="Escolher '+label+'"><input id="genjutsu-'+kind+'" type="file" data-gen-file="'+kind+'" accept="'+accept+'" hidden><div class="production-upload-preview"><span class="production-drop-icon">'+icon+'</span></div><button type="button" class="production-draft-clear" data-clear="'+kind+'" aria-label="Remover '+label+'">×</button><label class="production-upload-overlay" for="genjutsu-'+kind+'"><b class="production-upload-title">'+label+'</b><small class="production-upload-meta">Clique para escolher o arquivo</small></label></div>').join('');
+    container.innerHTML='<div class="ui3-page-head production-head"><div><h2>GENJUTSU 0</h2></div></div><div class="production-workflow-tabs" role="tablist" aria-label="Fluxo da Produção IA">'+tabs+'</div>'+
+      (window.CloudentPoints?.header()||'')+'<section data-genjutsu-root data-owner="'+e(owner)+'"><div class="genjutsu-input-column"><div class="genjutsu-upload-workspace"><div class="genjutsu-compose"><div class="gv3-panel production-upload-card"><div class="ui3-panel-head"><h3>Nova geração</h3></div><div class="production-input-grid">'+inputs+'</div><div class="genjutsu-fixed-models" data-gen-fixed-models></div><label class="genjutsu-draft-character">Modelo do Face Swap<select data-draft-character><option value="">Escolha a modelo</option></select></label><p class="production-note" data-draft-route role="status"></p><details class="studio-prompt" data-draft-prompt-options hidden><summary>Prompt manual (opcional)</summary><label class="genjutsu-manual-prompt"><textarea aria-label="Prompt manual" data-manual-prompt rows="4" maxlength="64000" placeholder="Deixe em branco para gerar o prompt automaticamente."></textarea></label></details><button type="button" class="btn primary production-add-btn" data-send-manual disabled>Adicionar à fila</button><p data-draft-error role="alert"></p></div></div></div>'+
       '<details class="studio-diagnostics"><summary>Controles da fila e informações de uso</summary><div><p class="muted" data-gen-config role="status">Conferindo configuração…</p><p class="muted">Vídeo até 30 MiB · frame JPG, PNG ou WebP até 10 MiB.</p><label class="genjutsu-limit">Prompts em preparação <select data-gen-prompt-limit aria-label="Limite de prompts simultâneos"><option value="1" selected>1 vídeo por vez</option></select></label><button type="button" class="btn" data-refresh>↻ Atualizar</button><details class="genjutsu-auto"><summary>Preparar com uma modelo salva</summary><label>Vídeos de referência<input data-auto-videos type="file" accept="video/mp4,video/webm,video/quicktime" multiple></label><div data-gen-entries></div><button type="button" class="btn primary" data-send disabled>Adicionar à fila</button></details></div></details>'+
-      '<p data-gen-status role="status" aria-live="polite"></p><p data-gen-error role="alert"></p><div class="gv3-panel production-queue-card"><div class="ui3-panel-head"><div><span>Fila</span><h3 data-gen-count>0 vídeo(s)</h3></div><button type="button" class="btn" data-retry-all hidden>Tentar todos novamente</button></div><nav class="gv3-filters" aria-label="Filtrar vídeos"><button type="button" class="active" data-gen-filter="all">Todos</button><button type="button" data-gen-filter="running">Em andamento</button><button type="button" data-gen-filter="ready">Prontos</button></nav><div class="gv3-jobs" data-gen-jobs></div></div></section>';
+      '<p data-gen-status role="status" aria-live="polite"></p><p data-gen-error role="alert"></p></div><div class="gv3-panel production-queue-card"><div class="ui3-panel-head genjutsu-queue-heading"><h3>Fila de produção</h3><span data-gen-count>0 vídeo(s)</span><button type="button" class="btn" data-retry-all hidden>Tentar todos novamente</button></div><nav class="gv3-filters" aria-label="Filtrar vídeos"><button type="button" class="active" data-gen-filter="all">Todos</button><button type="button" data-gen-filter="running">Em andamento</button><button type="button" data-gen-filter="ready">Prontos</button></nav><div class="gv3-jobs" data-gen-jobs></div></div></section>';
     void window.CloudentPoints?.load();
     const section=root();
     section.addEventListener?.('toggle',event=>{if(event.target.matches?.('.genjutsu-more'))verifyMenu(event.target);},true);
@@ -528,10 +616,10 @@
     };
     section.onchange=async event=>{
       if(busy)return;
+      if(event.target.hasAttribute?.('data-draft-character')){if(!draft.locked){draft.character=event.target.value;drawDraft();}return;}
       if(event.target.hasAttribute?.('data-gen-prompt-limit')){
         const input=event.target;input.disabled=true;
-        try{const response=await fetch((window.CloudentConfig?.supabaseUrl||'')+'/functions/v1/cloudent-genjutsu',{method:'POST',headers:{Authorization:'Bearer '+cloudSession.access_token,apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'prompt-concurrency',value:Number(input.value)}),signal:AbortSignal.timeout(15000)});
-          if(!response.ok)throw new Error('Não foi possível alterar o limite dos prompts.');message('Limite de preparação atualizado.');
+        try{await request('genjutsu-config',{value:Number(input.value)});message('Limite de preparação atualizado.');
         }catch(error){message(error.message,true);lastCheck=0;await refresh();}finally{input.disabled=false;}return;
       }
       if(event.target.dataset.genFile){
@@ -558,21 +646,21 @@
         if(busy||draft.locked)return;const model=fixedModels.find(m=>m.key===button.dataset.fixedModel);if(!model?.photo_id)return;
         draft.fixedModel=model;setDraftMedia('frame',{name:model.name,type:model.mime_type,size:model.size_bytes},model.photo_url);message('',true);return;
       }
-      if(button.hasAttribute('data-send-manual'))return sendManual();
+      if(button.hasAttribute('data-send-manual'))return sendDraft();
       if(button.hasAttribute('data-refresh'))return refresh();
       if(button.hasAttribute('data-retry-all'))return retryJobs(jobs.filter(canRetry).map(job=>job.id),true);
       if(button.dataset.clear){
         if(busy)return;entries=entries.filter(x=>x!==draft);
         const video=button.dataset.clear==='video',key=video?'url':'frameUrl';if(!video)delete draft.fixedModel;if(draft[key])URL.revokeObjectURL(draft[key]);
         if(draft.reuse)delete draft.reuse[video?'original':'reference'];
-        delete draft[video?'file':'frame'];delete draft[key];delete draft.duration;delete draft.error;delete draft.id;delete draft.locked;drawDraft();return;
+        delete draft[video?'file':'frame'];delete draft[key];delete draft.duration;delete draft.autoFrame;delete draft.error;delete draft.id;delete draft.locked;drawDraft();return;
       }
       if(button.hasAttribute('data-send'))return send();
       if(button.dataset.remove){if(busy)return;const entry=entries.find(x=>x.id===button.dataset.remove);if(entry){URL.revokeObjectURL(entry.url);entries=entries.filter(x=>x!==entry);}drawEntries();return;}
       return action(button);
     };
     drawEntries();drawJobs();refresh();
-    if(!timer){timer=setInterval(()=>{reset();if(active()&&cloudSession&&!document.hidden)refresh();},10000);setInterval(tickElapsed,1000);}
+    if(!timer){timer=setInterval(()=>{reset();if(active()&&cloudSession&&!document.hidden&&Date.now()>=nextRefresh)refresh();},10000);setInterval(tickElapsed,1000);}
   }
   document.addEventListener?.('visibilitychange',()=>{if(!document.hidden&&cloudSession&&active()){reset();refresh();tickElapsed();}});
   function scheduled(productionId){
@@ -584,3 +672,4 @@
   }
   window.CloudentGenjutsu={render,refresh,scheduled,get busy(){return busy;}};
 })();
+

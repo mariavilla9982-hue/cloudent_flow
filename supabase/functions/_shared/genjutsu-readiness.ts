@@ -3,25 +3,28 @@ export const GENJUTSU_WORKFLOW_ID='2124648844280733698';
 const GOOGLE='https://generativelanguage.googleapis.com';
 const RH='https://www.runninghub.ai';
 const MAPPING=[['970','VHS_LoadVideo','video'],['496','LoadImage','image'],['910','PrimitiveStringMultiline','value'],['482','VHS_VideoCombine',null]] as const;
-function graph(raw:any):any{
+function graph(raw:any,nodeId:string):any{
   for(let i=0;i<5;i++){
     if(typeof raw==='string'){try{raw=JSON.parse(raw);continue;}catch{return null;}}
     if(!raw||typeof raw!=='object')return null;
-    if(raw['970']||Array.isArray(raw.nodes))return raw;
+    if(raw[nodeId]||Array.isArray(raw.nodes))return raw;
     raw=raw.prompt??raw.workflow??raw.data;
   }
   return null;
 }
-export function validateGenjutsuGraph(payload:any){
-  const root=graph(payload);
-  const nodes=MAPPING.map(([id,type,field])=>{
+export function validateWorkflowNodes(payload:any,mapping:readonly (readonly [string,string,string|null])[]){
+  const root=graph(payload,mapping[0][0]);
+  const nodes=mapping.map(([id,type,field])=>{
     const node=Array.isArray(root?.nodes)?root.nodes.find((n:any)=>String(n.id)===id):root?.[id];
-    if(!node||String(node.class_type??node.type)!==type)throw new Error('Genjutsu: node '+id+' incompatível.');
+    if(!node||String(node.class_type??node.type)!==type)throw new Error('Workflow: node '+id+' incompatível.');
     if(field&&!(Array.isArray(node.inputs)?node.inputs.some((input:any)=>input.name===field):Object.prototype.hasOwnProperty.call(node.inputs||{},field)))
-      throw new Error('Genjutsu: campo '+id+'/'+field+' ausente.');
+      throw new Error('Workflow: campo '+id+'/'+field+' ausente.');
     return {id,type,field};
   });
   return nodes;
+}
+export function validateGenjutsuGraph(payload:any){
+  return validateWorkflowNodes(payload,MAPPING);
 }
 async function decrypt(cipher:string,iv:string,master:string){
   const bytes=(value:string)=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));

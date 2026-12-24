@@ -11,7 +11,7 @@ const rows=[{id:'S',platform:'instagram',platform_account_id:'A',scheduled_at:da
 const messages=[];let payload,readPath,writePath;
 const ctx=vm.createContext({
   AbortController,setTimeout,clearTimeout,
-  localStorage:{getItem:()=> 'A',setItem(){}},platformAccounts:[{id:'A',platform:'instagram',username:'alpha'},{id:'B',platform:'instagram',username:'beta'},{id:'X',platform:'x',username:'x'}],
+  localStorage:{getItem:()=> 'A',setItem(){}},platformAccounts:[{id:'A',platform:'instagram',account_label:'jujuhmartinss',username:'alpha'},{id:'B',platform:'instagram',account_label:'japinhahbr',username:'beta'},{id:'X',platform:'x',username:'x'}],
   state:{slots:{},defaultTimes:['07:30','09:30','13:00','15:00','18:00']},weekDates:()=>[new Date(day+'T00:00:00')],calendarDayVolume:()=>5,
   localISO:d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,
   $:key=>elements[key],document:{querySelectorAll:()=>[]},esc:s=>String(s),minutesOf:t=>/^\d{2}:\d{2}$/.test(t||'')?Number(t.slice(0,2))*60+Number(t.slice(3)):NaN,
@@ -33,8 +33,8 @@ await ctx.openProductionScheduleModal('JOB',1,job);
 assert.match(readPath,/compact=1/);
 assert.equal(vm.runInContext('calendarAllQueueRows',ctx),null,'compact rows stay inside the modal');
 assert.match(elements['#modalHost'].innerHTML,/Conta Instagram/);
-assert.match(elements['#modalHost'].innerHTML,/<option value="A" selected>@alpha/);
-assert.match(elements['#modalHost'].innerHTML,/<option value="B" >@beta/);
+assert.match(elements['#modalHost'].innerHTML,/<option value="A" selected>@jujuhmartinss/);
+assert.match(elements['#modalHost'].innerHTML,/<option value="B" >@japinhahbr/);
 assert.doesNotMatch(elements['#modalHost'].innerHTML,/<option value="X"/);
 elements['#productionScheduleAccount'].value='B';elements['#productionScheduleDay'].value=day;elements['#productionScheduleCaption'].value='Preservada';
 ctx.refreshProductionScheduleAccount();
@@ -50,13 +50,13 @@ payload=null;elements['#productionScheduleAccount'].value='REMOVED';
 await ctx.scheduleProductionResult('JOB');assert.equal(payload,null);assert.match(messages.at(-1),/Escolha uma conta/);
 ctx.refreshProductionScheduleAccount();assert.equal(elements['#productionScheduleSave'].disabled,true);
 // V3 opens on Jujuh even if another account is active and submits the selected output.
-vm.runInContext("platformAccounts.find(a=>a.id==='B').username='jujuhmartinss'",ctx);
+vm.runInContext("calendarActiveAccountId='B'",ctx);
 elements['#modalHost'].innerHTML='';
 ctx.runMediaCleaner=async()=>{throw new Error('V3 must use the server-side copy')};
 let marked;
 ctx.window.CloudentGenjutsuV3={markScheduled:id=>{marked=id}};
 await ctx.openProductionScheduleModal('V3',null,{id:'V3'},'170');
-assert.match(elements['#modalHost'].innerHTML,/<option value="B" selected>@jujuhmartinss/);
+assert.match(elements['#modalHost'].innerHTML,/<option value="A" selected>@jujuhmartinss/);
 assert.match(elements['#modalHost'].innerHTML,/30 fps/);
 elements['#productionScheduleAccount'].value='B';
 elements['#productionScheduleSave'].disabled=false;
