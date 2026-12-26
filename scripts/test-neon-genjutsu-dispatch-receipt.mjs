@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { createGenjutsuReceipt, tickGenjutsu } from "../lib/neon-genjutsu.js";
+import { createGenjutsuReceipt, tickGenjutsu, uploadGenjutsuMedia } from "../lib/neon-genjutsu.js";
 import { createManualGenjutsuPrompt, genjutsuFingerprint, genjutsuExecutionInputs } from "../supabase/functions/_shared/genjutsu-gemini.ts";
 
 const id = "1234567890123456789";
@@ -61,15 +61,27 @@ await test(null,"uncertain",{error:"TypeError"});
 await test(null,"uncertain",{invalid:true});
 
 async function workerScenario(body, expected, alreadyUncertain=false){
-  const job={id:"test",user_id:"owner",original_storage_path:"owner/video.mp4",frame_storage_path:"owner/frame.webp",
+  const job={id:"test",user_id:"owner",original_storage_path:"owner/video.mp4",frame_storage_path:"owner/frame.webp",original_mime_type:"video/mp4",frame_mime_type:"image/webp",original_size_bytes:video.length,frame_size_bytes:photo.length,
     meta:{genjutsu_prompt:prompt,source_duration_seconds:duration,...(alreadyUncertain?{pipeline_dispatch_intent:"persisted"}:{})}};
-  const queries=[];let creates=0;
+  const queries=[];let creates=0,uploads=0;
   const result=await tickGenjutsu({db:{async query(sql,args){queries.push({sql,args});if(sql.includes("returning j.*"))return [job];if(sql.includes("returning id"))return [{id:job.id}];return []}},
     storage:async()=>({}),sign:(_,method,path)=>"https://media.test/"+path,key:async()=>key,
-    fetcher:async(url)=>{assert.ok(url.endsWith("/create"));creates++;return Response.json(body)}
+    fetcher:async(url,init)=>{
+      if(url.startsWith("https://media.test/"))return new Response(url.endsWith(".mp4")?video:photo);
+      if(url.endsWith("/upload")){
+        uploads++;assert.equal(init.body.get("apiKey"),key);assert.equal(init.body.get("fileType"),"input");
+        const f=init.body.get("file");assert.ok(f.size>0);assert.ok(f.name==="video.mp4"||f.name==="image.webp");
+        return Response.json({code:0,data:{fileName:"api/"+f.name,fileType:"input"}});
+      }
+      assert.ok(url.endsWith("/create"));creates++;
+      const req=JSON.parse(init.body);
+      assert.equal(req.nodeInfoList[0].fieldValue,"api/video.mp4");assert.equal(req.nodeInfoList[1].fieldValue,"api/image.webp");
+      assert.equal(req.nodeInfoList[2].fieldValue,prompt.prompt);
+      return Response.json(body)
+    }
   });
   assert.equal(result.state,expected);
-  assert.equal(creates,alreadyUncertain?0:1);
+  assert.equal(creates,alreadyUncertain?0:1);assert.equal(uploads,alreadyUncertain?0:2);
   if(expected==="queued")assert.ok(queries.some(x=>x.sql.includes("set runninghub_task_id=$3")&&x.args[2]===id));
   if(expected==="rejected")assert.ok(queries.some(x=>x.sql.includes("retry_scope_hold")&&x.sql.includes("REJECTED")));
   if(expected==="dispatch_unconfirmed"&&!alreadyUncertain)assert.ok(queries.some(x=>x.sql.includes("runninghub_dispatch_diagnostic")&&x.sql.includes("retry_scope_hold")));
@@ -79,3 +91,10 @@ await workerScenario({code:801,msg:"APIKEY_UNSUPPORTED_FREE_USER"},"rejected");
 await workerScenario({code:500},"dispatch_unconfirmed");
 await workerScenario({code:0,data:{taskId:id}},"dispatch_unconfirmed",true);
 console.log("All dispatch receipt and worker scenarios passed; no external requests.");
+
+
+let posts=0;
+await assert.rejects(()=>uploadGenjutsuMedia({token:key,address:"https://media.test/video.mp4",type:"video/mp4",size:4,kind:"video",fetcher:async(url)=>{if(url.endsWith("/upload"))posts++;return new Response("x")}}),{message:"genjutsu_media_size_mismatch"});
+assert.equal(posts,0);
+await assert.rejects(()=>uploadGenjutsuMedia({token:key,address:"https://media.test/video.mp4",type:"video/mp4",size:1,kind:"video",fetcher:async(url)=>url.endsWith("/upload")?Response.json({code:0,data:{fileName:"../../private.mp4"}}):new Response("x")}),{message:"runninghub_media_upload_failed"});
+console.log("PASS native upload integrity and unsafe receipt rejection");
