@@ -12,7 +12,7 @@
   function reset(){
     const uid=cloudSession?.user?.id||'';if(uid===owner)return;
     if(document.querySelector('#modalHost [data-gen-modal]'))closeModal();
-    owner=uid;readingFailed=false;nextRefresh=0;revision++;mediaRevision++;pendingActions.clear();pendingRetries.clear();retryingAll=false;refreshAgain=false;previewCache.clear();previewObserver?.disconnect();jobsMarkup='';for(const entry of entries)URL.revokeObjectURL(entry.url);
+    owner=uid;importedWorkflow=null;importReadVersion++;readingFailed=false;nextRefresh=0;revision++;mediaRevision++;pendingActions.clear();pendingRetries.clear();retryingAll=false;refreshAgain=false;previewCache.clear();previewObserver?.disconnect();jobsMarkup='';for(const entry of entries)URL.revokeObjectURL(entry.url);
     for(const key of ['url','frameUrl'])if(draft[key])URL.revokeObjectURL(draft[key]);draft={};
     entries=[];jobs=[];characters=[];fixedModels=[];readiness=null;lastCheck=0;loading=false;
   }
@@ -598,10 +598,96 @@
       }
     }
   }
+
+  // Importação exclusivamente local: não chama o provedor, não altera a fila,
+  // não executa conteúdo do JSON e não registra um workflow automaticamente.
+  let importedWorkflow=null,importReadVersion=0;
+  function inspectWorkflowJson(raw){
+    if(typeof raw!=='string'||!raw.length||raw.length>8*1024*1024)throw new Error('Escolha um JSON de até 8 MiB.');
+    const graph=JSON.parse(raw);
+    if(!graph||typeof graph!=='object'||Array.isArray(graph))throw new Error('Formato de workflow inválido.');
+    const idOk=id=>(typeof id==='string'||typeof id==='number')&&/^\d{1,20}$/.test(String(id));
+    const typeOk=t=>typeof t==='string'&&t.trim().length>0&&t.length<=250;
+    const ids=new Set();let rows=[],connections=0,format='';
+    if(Array.isArray(graph.nodes)&&Array.isArray(graph.links)){
+      format='ComfyUI · editor';
+      if(!graph.nodes.length||graph.nodes.length>5000||graph.links.length>30000)throw new Error('Quantidade de nós ou conexões fora do limite.');
+      for(const n of graph.nodes){
+        if(!n||!idOk(n.id)||!typeOk(n.type)||ids.has(String(n.id)))throw new Error('Nós com ID duplicado, ausente ou tipo inválido.');
+        ids.add(String(n.id));rows.push({id:String(n.id),type:n.type});
+      }
+      for(const l of graph.links){
+        if(!Array.isArray(l)||l.length<5||!ids.has(String(l[1]))||!ids.has(String(l[3])))throw new Error('O workflow contém uma conexão inválida.');
+      }
+      connections=graph.links.length;
+    }else{
+      const prompt=graph.prompt??graph;
+      if(!prompt||typeof prompt!=='object'||Array.isArray(prompt))throw new Error('Formato de workflow não reconhecido.');
+      const entries=Object.entries(prompt);
+      if(!entries.length||entries.length>5000)throw new Error('Quantidade de nós fora do limite.');
+      for(const [id,n] of entries){
+        if(!idOk(id)||!n||!typeOk(n.class_type)||!n.inputs||typeof n.inputs!=='object'||Array.isArray(n.inputs))throw new Error('Formato de workflow API inválido.');
+        ids.add(id);rows.push({id,type:n.class_type});
+      }
+      for(const [,n] of entries)for(const v of Object.values(n.inputs)){
+        if(Array.isArray(v)&&v.length===2&&idOk(v[0])&&Number.isInteger(v[1])){
+          if(!ids.has(String(v[0])))throw new Error('O workflow contém uma conexão inválida.');
+          connections++;
+        }
+      }
+      format='ComfyUI · API';
+    }
+    const outputs=rows.filter(n=>/^(SaveVideo|VHS_VideoCombine)$/i.test(n.type)).map(n=>({id:n.id,type:n.type}));
+    return {format,nodes:rows.length,connections,outputs};
+  }
+  function drawWorkflowImport(pane,error=''){
+    const data=importedWorkflow,summary=pane.querySelector('[data-workflow-summary]');
+    pane.querySelector('[data-workflow-import-error]').textContent=error;
+    pane.querySelector('[data-workflow-download]').disabled=!data;
+    pane.querySelector('[data-workflow-clear]').disabled=!data;
+    summary.replaceChildren();
+    if(!data)return;
+    const title=document.createElement('h3');title.textContent=data.name;summary.append(title);
+    const info=document.createElement('p');info.textContent=data.info.format+' · '+data.info.nodes+' nós · '+data.info.connections+' conexões';summary.append(info);
+    const out=document.createElement('p');out.textContent=data.info.outputs.length?'Saídas de vídeo identificadas: '+data.info.outputs.map(n=>'#'+n.id+' '+n.type).join(', '):'Nenhuma saída de vídeo conhecida identificada.';summary.append(out);
+    const caution=document.createElement('p');caution.className='muted';caution.textContent='Validação estrutural local. Os modelos, nodes personalizados, permissões e a cobrança devem ser verificados no RunningHub antes de executar.';summary.append(caution);
+  }
+  function bindWorkflowImport(container,tabs,section){
+    const pane=document.createElement('section');pane.dataset.workflowImportPane='';pane.style.display='none';pane.className='gv3-panel production-upload-card';
+    pane.innerHTML='<div class="ui3-panel-head"><h3>Importar workflow</h3></div><p class="muted">Selecione um JSON do ComfyUI ou RunningHub. O arquivo fica nesta sessão, sem alterar a produção ou iniciar tarefas.</p><label>Arquivo JSON<input type="file" data-workflow-file accept=".json,application/json"></label><p role="alert" data-workflow-import-error></p><div data-workflow-summary aria-live="polite"></div><div class="toolbar"><button type="button" class="btn" data-workflow-download disabled>Baixar JSON original</button><button type="button" class="btn" data-workflow-clear disabled>Remover desta sessão</button></div>';
+    container.append(pane);
+    const gen=tabs.querySelector('[data-genjutsu-tab]'),imp=tabs.querySelector('[data-workflow-import-tab]');
+    function setImportView(open){
+      section.style.display=open?'none':'';
+      pane.style.display=open?'':'none';
+      for(const [b,on] of [[gen,!open],[imp,open]]){b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));}
+      if(open)drawWorkflowImport(pane);
+    }
+    imp.addEventListener('click',()=>setImportView(true));
+    gen.addEventListener('click',()=>setImportView(false));
+    pane.querySelector('[data-workflow-file]').addEventListener('change',async evt=>{
+      const file=evt.target.files?.[0];evt.target.value='';if(!file)return;
+      const rev=++importReadVersion,uid=owner;
+      try{
+        if(!/\.json$/i.test(file.name)||!file.size||file.size>8*1024*1024)throw new Error('Selecione um JSON de até 8 MiB.');
+        const raw=await file.text(),info=inspectWorkflowJson(raw);
+        if(rev!==importReadVersion||uid!==owner)return;
+        importedWorkflow={name:file.name,raw,info};drawWorkflowImport(pane);
+      }catch(error){if(rev===importReadVersion&&uid===owner)drawWorkflowImport(pane,'Não foi possível importar: '+(error instanceof SyntaxError?'JSON inválido.':error.message));}
+    });
+    pane.querySelector('[data-workflow-clear]').addEventListener('click',()=>{importReadVersion++;importedWorkflow=null;drawWorkflowImport(pane);});
+    pane.querySelector('[data-workflow-download]').addEventListener('click',()=>{
+      if(!importedWorkflow)return;
+      const url=URL.createObjectURL(new Blob([importedWorkflow.raw],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download=importedWorkflow.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
+    drawWorkflowImport(pane);
+  }
+
   function render(container){
     reset();const existing=root();if(existing&&existing.dataset.owner===owner){refresh();return;}
     container.classList.remove('motion-control-mode');container.classList.add('studio-page');mediaRevision++;
-    const tabs=[['motion_control','Motion Control V7'],['genjutsu','GENJUTSU 0']].map(([key,name])=>'<button class="production-workflow-tab '+(key==='genjutsu'?'active':'')+'" type="button" role="tab" aria-selected="'+(key==='genjutsu')+'" onclick="CloudentMotionControl.setMode(\''+key+'\')">'+name+'</button>').join('');
+    const tabs=[['motion_control','Motion Control V7'],['genjutsu','GENJUTSU 0']].map(([key,name])=>'<button class="production-workflow-tab '+(key==='genjutsu'?'active':'')+'" '+(key==='genjutsu'?'data-genjutsu-tab':'')+' type="button" role="tab" aria-selected="'+(key==='genjutsu')+'" onclick="CloudentMotionControl.setMode(\''+key+'\')">'+name+'</button>').join('')+'<button class="production-workflow-tab" type="button" role="tab" aria-selected="false" data-workflow-import-tab>Importar workflow</button>';
     const inputs=[['video','Vídeo de referência','video/mp4,video/webm,video/quicktime','▶'],['frame','Foto da personagem','image/jpeg,image/png,image/webp','▧']].map(([kind,label,accept,icon])=>'<div class="production-drop production-drop-live" data-gen-drop="'+kind+'" tabindex="0" role="button" aria-label="Escolher '+label+'"><input id="genjutsu-'+kind+'" type="file" data-gen-file="'+kind+'" accept="'+accept+'" hidden><div class="production-upload-preview"><span class="production-drop-icon">'+icon+'</span></div><button type="button" class="production-draft-clear" data-clear="'+kind+'" aria-label="Remover '+label+'">×</button><label class="production-upload-overlay" for="genjutsu-'+kind+'"><b class="production-upload-title">'+label+'</b><small class="production-upload-meta">Clique para escolher o arquivo</small></label></div>').join('');
     container.innerHTML='<div class="ui3-page-head production-head"><div><h2>GENJUTSU 0</h2></div></div><div class="production-workflow-tabs" role="tablist" aria-label="Fluxo da Produção IA">'+tabs+'</div>'+
       (window.CloudentPoints?.header()||'')+'<section data-genjutsu-root data-owner="'+e(owner)+'"><div class="genjutsu-input-column"><div class="genjutsu-upload-workspace"><div class="genjutsu-compose"><div class="gv3-panel production-upload-card"><div class="ui3-panel-head"><h3>Nova geração</h3></div><div class="production-input-grid">'+inputs+'</div><div class="genjutsu-fixed-models" data-gen-fixed-models></div><label class="genjutsu-draft-character">Modelo do Face Swap<select data-draft-character><option value="">Escolha a modelo</option></select></label><p class="production-note" data-draft-route role="status"></p><details class="studio-prompt" data-draft-prompt-options hidden><summary>Prompt manual (opcional)</summary><label class="genjutsu-manual-prompt"><textarea aria-label="Prompt manual" data-manual-prompt rows="4" maxlength="64000" placeholder="Deixe em branco para gerar o prompt automaticamente."></textarea></label></details><button type="button" class="btn primary production-add-btn" data-send-manual disabled>Adicionar à fila</button><p data-draft-error role="alert"></p></div></div></div>'+
@@ -609,6 +695,7 @@
       '<p data-gen-status role="status" aria-live="polite"></p><p data-gen-error role="alert"></p></div><div class="gv3-panel production-queue-card"><div class="ui3-panel-head genjutsu-queue-heading"><h3>Fila de produção</h3><span data-gen-count>0 vídeo(s)</span><button type="button" class="btn" data-retry-all hidden>Tentar todos novamente</button></div><nav class="gv3-filters" aria-label="Filtrar vídeos"><button type="button" class="active" data-gen-filter="all">Todos</button><button type="button" data-gen-filter="running">Em andamento</button><button type="button" data-gen-filter="ready">Prontos</button></nav><div class="gv3-jobs" data-gen-jobs></div></div></section>';
     void window.CloudentPoints?.load();
     const section=root();
+    bindWorkflowImport(container,container.querySelector('.production-workflow-tabs'),section);
     section.addEventListener?.('toggle',event=>{if(event.target.matches?.('.genjutsu-more'))verifyMenu(event.target);},true);
     section.oninput=event=>{
       if(!event.target.hasAttribute?.('data-manual-prompt')||busy||draft.locked)return;
