@@ -75,6 +75,13 @@ function parseInstagramOAuthUrl(raw) {
   }
   return url;
 }
+// Single-object Instagram responses can be returned directly or in data[0].
+// Reject multiple objects rather than accidentally linking the wrong account.
+function instagramOAuthObject(data) {
+  if(!data||typeof data!=="object"||Array.isArray(data))return {};
+  if(Object.hasOwn(data,"data"))return Array.isArray(data.data)&&data.data.length===1&&data.data[0]&&typeof data.data[0]==="object"?data.data[0]:{};
+  return data;
+}
 function isInstagramOAuthCallback(url) {
   return url.pathname===INSTAGRAM_DIRECT_CALLBACK_PATH||
     (url.pathname==="/api/auth-recovery"&&url.searchParams.get("action")==="instagram-oauth-callback");
@@ -261,20 +268,20 @@ async function handleInstagramOAuthCallback(req,res) {
       const form=new FormData();
       for(const [name,value] of Object.entries({client_id:appId,client_secret:appSecret,grant_type:"authorization_code",redirect_uri:state.redirect_uri,code}))form.append(name,value);
       const response=await fetch("https://api.instagram.com/oauth/access_token",{method:"POST",body:form,cache:"no-store",signal:AbortSignal.timeout(15000)});
-      const shortData=await response.text().then(raw=>JSON.parse(raw.replace(/("user_id"\s*:\s*)(\d+)(?=\s*[,}])/g,'$1"$2"'))).catch(()=>({}));
+      const shortData=instagramOAuthObject(await response.text().then(raw=>JSON.parse(raw.replace(/("user_id"\s*:\s*)(\d+)(?=\s*[,}])/g,'$1"$2"'))).catch(()=>({})));
       const shortToken=String(shortData.access_token||""),shortId=String(shortData.user_id||"");
       if(!response.ok||!shortToken||!instagramIdValid(shortId))return finish("error",{reason:"meta_authorization_required"});
       const exchange=new URL("https://graph.instagram.com/access_token");
       for(const [name,value] of Object.entries({grant_type:"ig_exchange_token",client_secret:appSecret,access_token:shortToken}))exchange.searchParams.set(name,value);
       const longResponse=await fetch(exchange,{cache:"no-store",signal:AbortSignal.timeout(15000)});
-      tokenData=await longResponse.json().catch(()=>({}));
+      tokenData=instagramOAuthObject(await longResponse.json().catch(()=>({})));
       token=String(tokenData.access_token||"");expiresIn=Number(tokenData.expires_in||0);
       if(!longResponse.ok||!token||expiresIn<=0)return finish("error",{reason:"instagram_token_exchange_failed"});
       try{
-        profile=await instagramGraphRequest("https://graph.instagram.com/"+INSTAGRAM_GRAPH_VERSION+"/me?fields=user_id,username,profile_picture_url",token);
+        profile=instagramOAuthObject(await instagramGraphRequest("https://graph.instagram.com/"+INSTAGRAM_GRAPH_VERSION+"/me?fields=id,user_id,username,profile_picture_url,account_type",token));
       }catch{return finish("error",{reason:"meta_authorization_required"});}
       selected={id:String(profile.user_id||"")};
-      if(selected.id!==shortId)return finish("error",{reason:"reconnect_account_mismatch"});
+      if(selected.id!==shortId&&String(profile.id||"")!==shortId)return finish("error",{reason:"reconnect_account_mismatch"});
     }else{
     const [id,secret,configId]=await Promise.all([
       readCredentialValue(sql,key,"meta_app_id"),
@@ -357,6 +364,7 @@ async function handleInstagramOAuthCallback(req,res) {
       token_type:tokenData.token_type||null,token_expires_in:expiresIn||null,
       token_expires_at:expiresIn>0?new Date(Date.now()+expiresIn*1000).toISOString():null,
       token_storage:"neon_encrypted_vault",last_token_verified_at:new Date().toISOString(),
+      ...(direct&&profile.account_type?{account_type:String(profile.account_type).toUpperCase()}:{}),
       profile_picture_url:typeof profile.profile_picture_url==="string"&&profile.profile_picture_url.startsWith("https://")?profile.profile_picture_url:null
     };
     const changed=state.mode==="new"?await coreDb`
