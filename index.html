@@ -5384,9 +5384,9 @@ async function connectInstagram(platformAccountId=null,motherId=null,returnPage=
     const destination=returnPage==="calendar"?"calendar":"accounts";
     $("#modalHost").innerHTML=`<div class="modal"><div class="modal-box">
       <div class="modal-head"><b>Conectar nova conta Instagram</b><button type="button" class="btn" onclick="closeModal()">Fechar</button></div>
-      <p class="muted">Informe o @ da conta que deseja conectar ou deixe em branco se for compartilhar apenas uma conta pelo login oficial da Meta.</p>
+      <p class="muted">Informe o @ da conta que deseja conectar ou deixe em branco para entrar diretamente no Instagram.</p>
       <div class="field"><label for="newInstagramUsername">Usuário do Instagram (opcional)</label><input id="newInstagramUsername" placeholder="@seuusuario" maxlength="31" autocomplete="off" autocapitalize="none"></div>
-      <div class="toolbar"><button type="button" class="btn primary" id="connectInstagramBtn" onclick="connectInstagram(null,null,'${destination}',document.getElementById('newInstagramUsername').value)">Continuar com a Meta</button></div>
+      <div class="toolbar"><button type="button" class="btn primary" id="connectInstagramBtn" onclick="connectInstagram(null,null,'${destination}',document.getElementById('newInstagramUsername').value)">Continuar com Instagram</button></div>
     </div></div>`;
     return;
   }
@@ -5416,6 +5416,7 @@ async function connectInstagram(platformAccountId=null,motherId=null,returnPage=
   }catch(e){
     const messages={
       instagram_oauth_not_configured:"Cadastre o App ID e o App Secret da Meta em Configurações → Chaves de API.",
+      instagram_direct_credentials_missing:"Cadastre o Instagram App ID e Instagram App Secret em Configurações → Chaves de API.",
       meta_unified_login_config_missing:"Cadastre também o Config ID do Login Unificado em Configurações → Chaves de API.",
       instagram_oauth_credentials_missing:"O App ID ou App Secret não foi encontrado no cofre Neon.",
       instagram_account_not_allowed:"A conta selecionada não é válida.",
@@ -5426,7 +5427,7 @@ async function connectInstagram(platformAccountId=null,motherId=null,returnPage=
       origin_not_allowed:"A origem da solicitação não foi reconhecida. Atualize o CloudentFlow e tente novamente."
     };
     toast("Falha ao abrir o login do Instagram: "+(messages[e.message]||friendlyCloudentError(e.message)),"err");
-    if(btn){btn.disabled=false;btn.textContent=requestedUsername===null?"Conectar Instagram":"Continuar com a Meta"}
+    if(btn){btn.disabled=false;btn.textContent=requestedUsername===null?"Conectar Instagram":"Continuar com Instagram"}
   }
 }
 async function handleInstagramOAuthReturn(){
@@ -5445,6 +5446,8 @@ async function handleInstagramOAuthReturn(){
     }else{
       showPage(destination);
       const messages={
+        instagram_direct_credentials_missing:"Cadastre as chaves do login direto do Instagram.",
+        instagram_token_exchange_failed:"O Instagram não confirmou o token de longa duração. Tente novamente.",
         invalid_state:"O login expirou. Abra a conexão novamente.",
         missing_code:"O Instagram não devolveu a autorização.",
         oauth_not_configured:"O aplicativo do Instagram ainda precisa ser configurado.",
@@ -12423,6 +12426,8 @@ function neonCredentialStatusLine(key){
 }
 function neonCredentialsMarkup(){
   const fields=[
+    ["instagram_app_id","Instagram — App ID","Identificador do login direto","Cole o Instagram App ID (não o App ID do Facebook)."],
+    ["instagram_app_secret","Instagram — App Secret","Chave secreta do login direto","Cole o Instagram App Secret do Meta Developers."],
     ["meta_app_id","Meta — App ID","Identificador do aplicativo Meta","Cole o App ID do Meta Developers."],
     ["meta_app_secret","Meta — App Secret","Chave secreta do aplicativo Meta","Cole o App Secret do Meta Developers."],
     ["meta_config_id","Meta — Config ID","ID da configuração de Login Unificado","Cole o Config ID criado em Facebook Login for Business → Configurations."],
@@ -12439,7 +12444,7 @@ function neonCredentialsMarkup(){
     (a.valid?"Conectada e validada":esc(a.error||"Não validada"))+'</b></div>').join("");
   return `<div class="card ui3-panel">
     <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
-    <p class="muted">Cadastre o App ID, App Secret e Config ID do Login Unificado. O CloudentFlow solicita autorização Meta e guarda criptografado no Neon o token da conta selecionada. Não é necessário colar tokens individuais.</p>
+    <p class="muted">Para conectar uma nova conta diretamente no Instagram, cadastre o Instagram App ID e Instagram App Secret. As chaves do Facebook ficam disponíveis para contas vinculadas anteriormente. Os tokens são criptografados no Neon.</p>
     <div class="ui3-settings-grid">${fields.map(([key,title,sub,placeholder])=>`
       <section class="card ui3-panel">
         <div class="ui3-panel-head"><div><span>${esc(sub)}</span><h3>${esc(title)}</h3></div>${neonCredentialStatusLine(key)}</div>
@@ -12518,7 +12523,8 @@ async function validateNeonInstagramAccounts(button=null){
     await loadPlatformAccounts();
     await loadNeonCredentialStatus();
     const valid=(result.accounts||[]).filter(x=>x.valid).length;
-    toast(valid===2?"Jujuh e JapinhahBR conectadas e validadas.":"Validação concluída: "+valid+"/2 contas conectadas.",valid===2?"ok":"warn");
+    const total=(result.accounts||[]).length;
+    toast("Validação concluída: "+valid+"/"+total+" contas conectadas.",total>0&&valid===total?"ok":"warn");
   }catch(error){
     neonInstagramValidation={ok:false,accounts:[],error:error.message};
     toast("Instagram: "+error.message,"err");

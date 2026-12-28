@@ -17,6 +17,8 @@ function send(res,status,body){
 
 
 const CREDENTIALS = Object.freeze({
+  instagram_app_id: { provider: "instagram_meta", account: "Instagram App" },
+  instagram_app_secret: { provider: "instagram_meta", account: "Instagram App" },
   meta_app_id: { provider: "instagram_meta", account: "Meta App" },
   meta_app_secret: { provider: "instagram_meta", account: "Meta App" },
   meta_config_id: { provider: "instagram_meta", account: "Meta Login Configuration" },
@@ -55,6 +57,15 @@ function credentialSameOrigin(req) {
 }
 
 const META_GRAPH_VERSION = "v27.0";
+const INSTAGRAM_GRAPH_VERSION = "v26.0";
+const INSTAGRAM_DIRECT_SCOPES = "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_messages,instagram_business_manage_insights";
+async function readInstagramDirectCredentials(sql,key) {
+  const [appId,appSecret]=await Promise.all([
+    readCredentialValue(sql,key,"instagram_app_id").catch(e=>{if(e.message==="credential_missing")return "";throw e}),
+    readCredentialValue(sql,key,"instagram_app_secret").catch(e=>{if(e.message==="credential_missing")return "";throw e})
+  ]);
+  return {appId,appSecret};
+}
 function b64url(value) {
   return Buffer.from(value).toString("base64url");
 }
@@ -130,12 +141,6 @@ async function handleInstagramOAuthStart(req,res,body) {
   const redirectUri=origin+"/api/auth-recovery?action=instagram-oauth-callback";
   try{
     const {sql,key}=credentialDb();
-    const [appId,appSecret,configId]=await Promise.all([
-      readCredentialValue(sql,key,"meta_app_id"),
-      readCredentialValue(sql,key,"meta_app_secret"),
-      readCredentialValue(sql,key,"meta_config_id").catch(error=>{if(error?.message==="credential_missing")return "";throw error})
-    ]);
-    if(!appId||!appSecret||!configId)return send(res,409,{ok:false,error:"meta_unified_login_config_missing"});
     const dbUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
     if(!dbUrl)return send(res,503,{ok:false,error:"neon_core_database_not_configured"});
     const coreDb=neon(dbUrl);
@@ -149,15 +154,28 @@ async function handleInstagramOAuthStart(req,res,body) {
       `;
       const username=instagramUsername(account?.config?.username);
       if(!account||!instagramIdValid(account.external_account_id)||!instagramUsernameValid(username))return send(res,409,{ok:false,error:"instagram_account_mapping_mismatch"});
-      target={username,externalId:String(account.external_account_id)};
+      target={username,externalId:String(account.external_account_id),direct:account.config?.api_mode==="instagram_login"};
     }
+    const direct=!target||target.direct;
+    const {appId,appSecret,configId}=direct?await readInstagramDirectCredentials(sql,key):{
+      appId:await readCredentialValue(sql,key,"meta_app_id"),
+      appSecret:await readCredentialValue(sql,key,"meta_app_secret"),
+      configId:await readCredentialValue(sql,key,"meta_config_id").catch(e=>{if(e.message==="credential_missing")return "";throw e})
+    };
+    if(!appId||!appSecret||(!direct&&!configId))return send(res,409,{ok:false,error:direct?"instagram_direct_credentials_missing":"meta_unified_login_config_missing"});
     const state=makeInstagramOAuthState({
+      provider:direct?"instagram_direct_login":"meta_unified_login",
       uid:session.access.user_id,mode,account_id:accountId||null,username:target?.username||requested,
       external_id:target?.externalId||null,
       destination:body.return_page==="calendar"?"calendar":"accounts",
       origin,redirect_uri:redirectUri,exp:Date.now()+10*60*1000,
       nonce:randomBytes(18).toString("base64url")
     },key);
+    if(direct){
+      const auth=new URL("https://www.instagram.com/oauth/authorize");
+      for(const [name,value] of Object.entries({client_id:appId,redirect_uri:redirectUri,response_type:"code",scope:INSTAGRAM_DIRECT_SCOPES,state,enable_fb_login:"false",force_reauth:"true"}))auth.searchParams.set(name,value);
+      return send(res,200,{ok:true,url:auth.toString(),redirect_uri:redirectUri,provider:"instagram_direct_login"});
+    }
     const auth=new URL("https://www.facebook.com/"+META_GRAPH_VERSION+"/dialog/oauth");
     auth.searchParams.set("client_id",appId);
     auth.searchParams.set("config_id",configId);
@@ -202,6 +220,32 @@ async function handleInstagramOAuthCallback(req,res) {
        state.uid!==String(process.env.CF_NEON_ADMIN_LEGACY_USER_ID||"")){
       return finish("error",{reason:"forbidden"});
     }
+    const direct=state.provider==="instagram_direct_login";
+    if(state.provider&&!direct&&state.provider!=="meta_unified_login")return finish("error",{reason:"invalid_state"});
+    if(state.mode==="reconnect"&&!instagramIdValid(state.external_id))return finish("error",{reason:"invalid_state"});
+    if(state.username&&!instagramUsernameValid(state.username))return finish("error",{reason:"invalid_state"});
+    let tokenData,token,expiresIn,profile,selected,businessIdentity={};
+    if(direct){
+      const {appId,appSecret}=await readInstagramDirectCredentials(sql,key);
+      if(!appId||!appSecret)return finish("error",{reason:"instagram_direct_credentials_missing"});
+      const form=new FormData();
+      for(const [name,value] of Object.entries({client_id:appId,client_secret:appSecret,grant_type:"authorization_code",redirect_uri:state.redirect_uri,code}))form.append(name,value);
+      const response=await fetch("https://api.instagram.com/oauth/access_token",{method:"POST",body:form,cache:"no-store",signal:AbortSignal.timeout(15000)});
+      const shortData=await response.text().then(raw=>JSON.parse(raw.replace(/("user_id"\s*:\s*)(\d+)(?=\s*[,}])/g,'$1"$2"'))).catch(()=>({}));
+      const shortToken=String(shortData.access_token||""),shortId=String(shortData.user_id||"");
+      if(!response.ok||!shortToken||!instagramIdValid(shortId))return finish("error",{reason:"meta_authorization_required"});
+      const exchange=new URL("https://graph.instagram.com/access_token");
+      for(const [name,value] of Object.entries({grant_type:"ig_exchange_token",client_secret:appSecret,access_token:shortToken}))exchange.searchParams.set(name,value);
+      const longResponse=await fetch(exchange,{cache:"no-store",signal:AbortSignal.timeout(15000)});
+      tokenData=await longResponse.json().catch(()=>({}));
+      token=String(tokenData.access_token||"");expiresIn=Number(tokenData.expires_in||0);
+      if(!longResponse.ok||!token||expiresIn<=0)return finish("error",{reason:"instagram_token_exchange_failed"});
+      try{
+        profile=await instagramGraphRequest("https://graph.instagram.com/"+INSTAGRAM_GRAPH_VERSION+"/me?fields=user_id,username,profile_picture_url",token);
+      }catch{return finish("error",{reason:"meta_authorization_required"});}
+      selected={id:String(profile.user_id||"")};
+      if(selected.id!==shortId)return finish("error",{reason:"reconnect_account_mismatch"});
+    }else{
     const [id,secret,configId]=await Promise.all([
       readCredentialValue(sql,key,"meta_app_id"),
       readCredentialValue(sql,key,"meta_app_secret"),
@@ -217,18 +261,18 @@ async function handleInstagramOAuthCallback(req,res) {
     exchange.searchParams.set("redirect_uri",state.redirect_uri);
     exchange.searchParams.set("code",code);
     const tokenResponse=await fetch(exchange,{signal:AbortSignal.timeout(15000),cache:"no-store"});
-    const tokenData=await tokenResponse.json().catch(()=>({}));
-    const token=String(tokenData?.access_token||"");
-    const expiresIn=Number(tokenData?.expires_in||0);
+    tokenData=await tokenResponse.json().catch(()=>({}));
+    token=String(tokenData?.access_token||"");
+    expiresIn=Number(tokenData?.expires_in||0);
     if(!tokenResponse.ok||!token)return finish("error",{reason:"meta_authorization_required"});
-    let businessIdentity,assigned;
+    let assigned;
     try{
       businessIdentity=await instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/me?fields=id,client_business_id",token);
       const endpoint="https://graph.facebook.com/"+META_GRAPH_VERSION+"/me/assigned_instagram_accounts";
       assigned=await instagramGraphRequest(endpoint+"?fields=id,username&limit=50",token).catch(()=>instagramGraphRequest(endpoint,token));
     }catch{return finish("error",{reason:"meta_instagram_assets_unavailable"});}
     const assignedAccounts=Array.isArray(assigned?.data)?assigned.data:[];
-    let selected;
+    
     if(state.mode==="reconnect"){
       if(!assignedAccounts.some(item=>String(item.id)===String(state.external_id)))return finish("error",{reason:"instagram_account_not_shared"});
       selected={id:String(state.external_id)};
@@ -240,14 +284,16 @@ async function handleInstagramOAuthCallback(req,res) {
       }
       if(selected.error)return finish("error",{reason:selected.error});
     }
-    let profile;
+    
     try{
       const endpoint="https://graph.facebook.com/"+META_GRAPH_VERSION+"/"+selected.id;
       profile=await instagramGraphRequest(endpoint+"?fields=id,username,profile_picture_url",token).catch(()=>instagramGraphRequest(endpoint+"?fields=id,username",token));
     }catch{return finish("error",{reason:"meta_authorization_required"});}
-    const username=instagramUsername(profile.username),externalId=String(profile.id||"");
-    if(externalId!==selected.id||!instagramUsernameValid(username)||
-       (state.username&&username!==state.username))return finish("error",{reason:"reconnect_account_mismatch"});
+
+    }
+    const username=instagramUsername(profile.username),externalId=String(direct?profile.user_id:profile.id||"");
+    if(externalId!==selected.id||!instagramIdValid(externalId)||!instagramUsernameValid(username)||
+       (state.external_id&&externalId!==state.external_id)||(state.username&&username!==state.username))return finish("error",{reason:"reconnect_account_mismatch"});
     const dbUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
     if(!dbUrl)return finish("error",{reason:"connect_failed"});
     const coreDb=neon(dbUrl),workspace=String(process.env.CF_NEON_ADMIN_WORKSPACE_ID||"");
@@ -275,7 +321,7 @@ async function handleInstagramOAuthCallback(req,res) {
         ciphertext=excluded.ciphertext,nonce=excluded.nonce,auth_tag=excluded.auth_tag,updated_at=now()
     `;
     const config={
-      status:"connected",api_mode:"unified_login",source:"neon-meta-unified-login",
+      status:"connected",api_mode:direct?"instagram_login":"unified_login",source:direct?"neon-instagram-direct-login":"neon-meta-unified-login",
       connection:"oauth_login",username:target.username,instagram_user_id:target.externalId,
       client_business_id:businessIdentity.client_business_id||null,
       token_type:tokenData.token_type||null,token_expires_in:expiresIn||null,
@@ -313,7 +359,7 @@ async function handleInstagramOAuthCallback(req,res) {
     }
     return finish("success",{username:target.username,account_id:accountId});
   }catch(error){
-    console.error("neon-instagram-oauth-callback",String(error?.message||error).slice(0,180));
+    console.error("neon-instagram-oauth-callback","operation_failed");
     if(finish)return finish("error",{reason:"connect_failed"});
     return send(res,503,{ok:false,error:"instagram_oauth_callback_failed"});
   }
