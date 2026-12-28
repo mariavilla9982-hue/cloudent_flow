@@ -44,7 +44,7 @@
     }
     const route=section.querySelector('[data-draft-route]');
     if(route)route.textContent=draft.frame
-      ? (draft.manualPrompt?.trim()?'O GENJUTSU 0 vai usar o prompt que você escreveu.':'O Gemini analisa o vídeo e a foto para criar o prompt. O GENJUTSU 0 gera o vídeo em seguida.')
+      ? (draft.manualPrompt?.trim()?'O VYSSEA vai usar o prompt que você escreveu.':'O Gemini analisa o vídeo e a foto para criar o prompt. O VYSSEA gera o vídeo em seguida.')
       : 'Envie a foto pronta da modelo ou escolha uma modelo salva para o Face Swap preparar o frame.';
     const button=section.querySelector('[data-send-manual]');if(button){button.disabled=busy||!draft.file||!(draft.frame||draft.character)||!canSend(draft);button.textContent=busy?'Enviando…':draft.frame?(draft.manualPrompt?.trim()?'Gerar com prompt manual':'Analisar e gerar'):'Enviar pelo Face Swap';button.setAttribute('aria-busy',String(busy));}
     const error=section.querySelector('[data-draft-error]');if(error)error.textContent=draft.error||'';
@@ -80,7 +80,7 @@
       if(state?.providerStatus==='SUCCESS')return 'RunningHub concluiu · aguardando vídeo de saída';
       if(state?.providerPending)return 'Aguardando vaga no RunningHub';
       if(child?.status==='uploading')return 'Enviando ao RunningHub';
-      if(child?.status==='running')return 'GENJUTSU · gerando vídeo';
+      if(child?.status==='running')return 'VYSSEA · gerando vídeo';
       if(child?.status==='queued')return 'Na fila da RunningHub';
       return state?.phase==='complete'?'Prompt pronto · aguardando vaga':'Aguardando análise do Gemini';
     }
@@ -100,7 +100,7 @@
   }
   function workflowMarkup(step,complete,active,halted){
     const labels=['Envio','Prompt','Fila','Geração','Vídeo'];
-    return '<ol class="genjutsu-workflow" aria-label="Etapas do GENJUTSU 0">'+labels.map((label,index)=>{
+    return '<ol class="genjutsu-workflow" aria-label="Etapas do VYSSEA">'+labels.map((label,index)=>{
       const current=!complete&&index===step;
       const state=complete||index<step?'done':current?(halted?'halted':'current'):'pending';
       return '<li data-step-state="'+state+'"'+(current?' aria-current="step"':'')+'><span class="genjutsu-segment'+(current&&active?' moving':'')+'" aria-hidden="true"></span><span>'+label+'</span></li>';
@@ -329,7 +329,7 @@
   async function showMedia(id,kind){
     const uid=owner,rev=revision,seq=++mediaRevision,host=document.getElementById('modalHost');if(!host)return;
     closeModal();
-    const title={result:'Resultado GENJUTSU',original:'Vídeo original',frame:'Frame / personagem',prompt:'Prompt gerado · somente leitura'}[kind];
+    const title={result:'Resultado VYSSEA',original:'Vídeo original',frame:'Frame / personagem',prompt:'Prompt gerado · somente leitura'}[kind];
     host.innerHTML='<div class="modal production-preview-modal" data-gen-modal role="dialog" aria-modal="true" aria-label="'+title+'"><div class="modal-box production-preview-box"><div class="modal-head"><b>'+title+'</b><button type="button" class="btn" data-gen-close>Fechar</button></div><div data-gen-canvas role="status" aria-live="polite">Carregando prévia…</div></div></div>';
     const modal=host.querySelector('[data-gen-modal]'),canvas=modal.querySelector('[data-gen-canvas]'),button=modal.querySelector('[data-gen-close]');
     modal.mediaController=new AbortController();
@@ -441,7 +441,7 @@
           if(uid!==cloudSession?.user?.id||rev!==revision)break;
           entries=entries.filter(x=>x!==entry);URL.revokeObjectURL(entry.url);
           if(draft===entry){if(draft.frameUrl)URL.revokeObjectURL(draft.frameUrl);draft={};}
-          message(entry.inputMode==='manual_frame'?'Envio confirmado · GENJUTSU 0.':'Envio confirmado · Face Swap → GENJUTSU 0.');
+          message(entry.inputMode==='manual_frame'?'Envio confirmado · VYSSEA.':'Envio confirmado · Face Swap → VYSSEA.');
         }catch(error){entry.error=error.message;message(error.message,true);if(uid!==cloudSession?.user?.id||rev!==revision)break;}
       }
     }finally{busy=false;drawEntries();await refresh(true);}
@@ -687,9 +687,9 @@
   function render(container){
     reset();const existing=root();if(existing&&existing.dataset.owner===owner){refresh();return;}
     container.classList.remove('motion-control-mode');container.classList.add('studio-page');mediaRevision++;
-    const tabs=[['motion_control','Motion Control V7'],['genjutsu','GENJUTSU 0']].map(([key,name])=>'<button class="production-workflow-tab '+(key==='genjutsu'?'active':'')+'" '+(key==='genjutsu'?'data-genjutsu-tab':'')+' type="button" role="tab" aria-selected="'+(key==='genjutsu')+'" onclick="CloudentMotionControl.setMode(\''+key+'\')">'+name+'</button>').join('')+'<button class="production-workflow-tab" type="button" role="tab" aria-selected="false" data-workflow-import-tab>Importar workflow</button>';
+    const tabs=[['motion_control','Motion Control V7'],['genjutsu','VYSSEA']].map(([key,name])=>'<button class="production-workflow-tab '+(key==='genjutsu'?'active':'')+'" '+(key==='genjutsu'?'data-genjutsu-tab':'')+' type="button" role="tab" aria-selected="'+(key==='genjutsu')+'" onclick="CloudentMotionControl.setMode(\''+key+'\')">'+name+'</button>').join('')+'<button class="production-workflow-tab" type="button" role="tab" aria-selected="false" data-workflow-import-tab>Importar workflow</button>';
     const inputs=[['video','Vídeo de referência','video/mp4,video/webm,video/quicktime','▶'],['frame','Foto da personagem','image/jpeg,image/png,image/webp','▧']].map(([kind,label,accept,icon])=>'<div class="production-drop production-drop-live" data-gen-drop="'+kind+'" tabindex="0" role="button" aria-label="Escolher '+label+'"><input id="genjutsu-'+kind+'" type="file" data-gen-file="'+kind+'" accept="'+accept+'" hidden><div class="production-upload-preview"><span class="production-drop-icon">'+icon+'</span></div><button type="button" class="production-draft-clear" data-clear="'+kind+'" aria-label="Remover '+label+'">×</button><label class="production-upload-overlay" for="genjutsu-'+kind+'"><b class="production-upload-title">'+label+'</b><small class="production-upload-meta">Clique para escolher o arquivo</small></label></div>').join('');
-    container.innerHTML='<div class="ui3-page-head production-head"><div><h2>GENJUTSU 0</h2></div></div><div class="production-workflow-tabs" role="tablist" aria-label="Fluxo da Produção IA">'+tabs+'</div>'+
+    container.innerHTML='<div class="ui3-page-head production-head"><div><h2>VYSSEA</h2></div></div><div class="production-workflow-tabs" role="tablist" aria-label="Fluxo da Produção IA">'+tabs+'</div>'+
       (window.CloudentPoints?.header()||'')+'<section data-genjutsu-root data-owner="'+e(owner)+'"><div class="genjutsu-input-column"><div class="genjutsu-upload-workspace"><div class="genjutsu-compose"><div class="gv3-panel production-upload-card"><div class="ui3-panel-head"><h3>Nova geração</h3></div><div class="production-input-grid">'+inputs+'</div><div class="genjutsu-fixed-models" data-gen-fixed-models></div><label class="genjutsu-draft-character">Modelo do Face Swap<select data-draft-character><option value="">Escolha a modelo</option></select></label><p class="production-note" data-draft-route role="status"></p><details class="studio-prompt" data-draft-prompt-options hidden><summary>Prompt manual (opcional)</summary><label class="genjutsu-manual-prompt"><textarea aria-label="Prompt manual" data-manual-prompt rows="4" maxlength="64000" placeholder="Deixe em branco para gerar o prompt automaticamente."></textarea></label></details><button type="button" class="btn primary production-add-btn" data-send-manual disabled>Adicionar à fila</button><p data-draft-error role="alert"></p></div></div></div>'+
       '<details class="studio-diagnostics"><summary>Controles da fila e informações de uso</summary><div><p class="muted" data-gen-config role="status">Conferindo configuração…</p><p class="muted">Vídeo até 30 MiB · frame JPG, PNG ou WebP até 10 MiB.</p><label class="genjutsu-limit">Prompts em preparação <select data-gen-prompt-limit aria-label="Limite de prompts simultâneos"><option value="1" selected>1 vídeo por vez</option></select></label><button type="button" class="btn" data-refresh>↻ Atualizar</button><details class="genjutsu-auto"><summary>Preparar com uma modelo salva</summary><label>Vídeos de referência<input data-auto-videos type="file" accept="video/mp4,video/webm,video/quicktime" multiple></label><div data-gen-entries></div><button type="button" class="btn primary" data-send disabled>Adicionar à fila</button></details></div></details>'+
       '<p data-gen-status role="status" aria-live="polite"></p><p data-gen-error role="alert"></p></div><div class="gv3-panel production-queue-card"><div class="ui3-panel-head genjutsu-queue-heading"><h3>Fila de produção</h3><span data-gen-count>0 vídeo(s)</span><button type="button" class="btn" data-retry-all hidden>Tentar todos novamente</button></div><nav class="gv3-filters" aria-label="Filtrar vídeos"><button type="button" class="active" data-gen-filter="all">Todos</button><button type="button" data-gen-filter="running">Em andamento</button><button type="button" data-gen-filter="ready">Prontos</button></nav><div class="gv3-jobs" data-gen-jobs></div></div></section>';
