@@ -133,7 +133,7 @@ async function handleInstagramOAuthStart(req,res,body) {
     const [appId,appSecret,configId]=await Promise.all([
       readCredentialValue(sql,key,"meta_app_id"),
       readCredentialValue(sql,key,"meta_app_secret"),
-      readCredentialValue(sql,key,"meta_config_id")
+      readCredentialValue(sql,key,"meta_config_id").catch(error=>{if(error?.message==="credential_missing")return "";throw error})
     ]);
     if(!appId||!appSecret||!configId)return send(res,409,{ok:false,error:"meta_unified_login_config_missing"});
     const dbUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
@@ -205,7 +205,7 @@ async function handleInstagramOAuthCallback(req,res) {
     const [id,secret,configId]=await Promise.all([
       readCredentialValue(sql,key,"meta_app_id"),
       readCredentialValue(sql,key,"meta_app_secret"),
-      readCredentialValue(sql,key,"meta_config_id")
+      readCredentialValue(sql,key,"meta_config_id").catch(error=>{if(error?.message==="credential_missing")return "";throw error})
     ]);
     appId=id;appSecret=secret;
     if(!configId)return finish("error",{reason:"meta_unified_login_config_missing"});

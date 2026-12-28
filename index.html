@@ -12439,7 +12439,7 @@ function neonCredentialsMarkup(){
     (a.valid?"Conectada e validada":esc(a.error||"Não validada"))+'</b></div>').join("");
   return `<div class="card ui3-panel">
     <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
-    <p class="muted">Cadastre o App ID, App Secret e Config ID do Login Unificado. O CloudentFlow solicita autorização Meta, recebe os tokens de Jujuh e JapinhahBR no callback e os guarda criptografados no Neon. Não é necessário colar tokens individuais.</p>
+    <p class="muted">Cadastre o App ID, App Secret e Config ID do Login Unificado. O CloudentFlow solicita autorização Meta e guarda criptografado no Neon o token da conta selecionada. Não é necessário colar tokens individuais.</p>
     <div class="ui3-settings-grid">${fields.map(([key,title,sub,placeholder])=>`
       <section class="card ui3-panel">
         <div class="ui3-panel-head"><div><span>${esc(sub)}</span><h3>${esc(title)}</h3></div>${neonCredentialStatusLine(key)}</div>
