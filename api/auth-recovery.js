@@ -1,8 +1,9 @@
 import nativeLogin from "../lib/native-login.js";
 import { appOrigin } from "../lib/app-origins.js";
 import { hasNeonSessionCookie, neonLogin, neonSession, neonLogout, neonRequestPasswordReset, neonResetPassword, neonHealth, isNeonAdminEmail, neonSendEmailVerificationOtp, neonVerifyEmailOtp, neonSendPasswordResetOtp, neonResetPasswordOtp } from "../lib/neon-auth.js";
-import { createCipheriv, createDecipheriv, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
+import { instagramAccountIdValid, instagramIdValid, instagramUsername, instagramUsernameValid, instagramCredentialKey, chooseInstagramAsset } from "../lib/neon-instagram-accounts.js";
 import { runningHubRequest } from "../lib/neon-runninghub-client.js";
 import neonCore, { runNeonInstagramWorker, runningHubCheck } from "../lib/neon-core.js";
 import { FACE_SWAP_WORKFLOW_ID, neonPhotoCharacters } from "../lib/neon-face-swap-photo.js";
@@ -53,10 +54,6 @@ function credentialSameOrigin(req) {
   try{return new URL(origin).host.toLowerCase()===host.toLowerCase();}catch{return false;}
 }
 
-const INSTAGRAM_OAUTH_ACCOUNTS = Object.freeze({
-  "c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a": { key: "meta_jujuh", username: "jujuhmartinss", externalId: "17841447116455294" },
-  "baab42af-479d-4501-88d6-598be5c4e768": { key: "meta_japinhahbr", username: "japinhahbr", externalId: "17841455919963997" }
-});
 const META_GRAPH_VERSION = "v27.0";
 function b64url(value) {
   return Buffer.from(value).toString("base64url");
@@ -76,7 +73,9 @@ function readInstagramOAuthState(value, key) {
     const supplied = Buffer.from(signature, "base64url");
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return null;
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (!data?.uid || !data?.account_id || !data?.origin || !data?.redirect_uri ||
+    if (!data?.uid || !["new","reconnect"].includes(data?.mode) ||
+        (data.mode==="reconnect"&&!instagramAccountIdValid(data.account_id)) ||
+        (data.mode==="new"&&data.account_id) || !data?.origin || !data?.redirect_uri ||
         !Number.isFinite(Number(data.exp)) || Date.now() > Number(data.exp)) return null;
     return data;
   } catch { return null; }
@@ -120,8 +119,11 @@ async function handleInstagramOAuthStart(req,res,body) {
     return send(res,403,{ok:false,error:"admin_only"});
   }
   const accountId=String(body.platform_account_id||"").trim();
-  const target=INSTAGRAM_OAUTH_ACCOUNTS[accountId];
-  if(!target)return send(res,400,{ok:false,error:"instagram_account_not_allowed"});
+  if(accountId&&!instagramAccountIdValid(accountId))return send(res,400,{ok:false,error:"instagram_account_not_allowed"});
+  const requested=instagramUsername(body.username);
+  if(requested&&!instagramUsernameValid(requested))return send(res,400,{ok:false,error:"instagram_username_invalid"});
+  if(body.mother_id)return send(res,400,{ok:false,error:"instagram_scale_not_supported"});
+  const mode=accountId?"reconnect":"new";
   const origin=appOrigin(req);
   const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim().toLowerCase();
   if(!origin||new URL(origin).host!==host)return send(res,400,{ok:false,error:"instagram_oauth_origin_invalid"});
@@ -137,20 +139,22 @@ async function handleInstagramOAuthStart(req,res,body) {
     const dbUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
     if(!dbUrl)return send(res,503,{ok:false,error:"neon_core_database_not_configured"});
     const coreDb=neon(dbUrl);
-    const accounts=await coreDb`
-      select id,external_account_id,config,workspace_id
-        from public.platform_accounts
-       where id=${accountId}::uuid and platform='instagram'
-         and workspace_id=${String(process.env.CF_NEON_ADMIN_WORKSPACE_ID||"")}::uuid
-       limit 1
-    `;
-    const account=accounts[0];
-    if(!account||String(account.external_account_id)!==target.externalId||
-       String(account.config?.username||"").toLowerCase()!==target.username){
-      return send(res,409,{ok:false,error:"instagram_account_mapping_mismatch"});
+    let target=null;
+    if(accountId){
+      const [account]=await coreDb`
+        select id,external_account_id,config,workspace_id,enabled from public.platform_accounts
+         where id=${accountId}::uuid and platform='instagram'
+           and workspace_id=${String(process.env.CF_NEON_ADMIN_WORKSPACE_ID||"")}::uuid and enabled
+         limit 1
+      `;
+      const username=instagramUsername(account?.config?.username);
+      if(!account||!instagramIdValid(account.external_account_id)||!instagramUsernameValid(username))return send(res,409,{ok:false,error:"instagram_account_mapping_mismatch"});
+      target={username,externalId:String(account.external_account_id)};
     }
     const state=makeInstagramOAuthState({
-      uid:session.access.user_id,account_id:accountId,username:target.username,
+      uid:session.access.user_id,mode,account_id:accountId||null,username:target?.username||requested,
+      external_id:target?.externalId||null,
+      destination:body.return_page==="calendar"?"calendar":"accounts",
       origin,redirect_uri:redirectUri,exp:Date.now()+10*60*1000,
       nonce:randomBytes(18).toString("base64url")
     },key);
@@ -184,7 +188,7 @@ async function handleInstagramOAuthCallback(req,res) {
     }
     finish=(status,extra={})=>{
       res.statusCode=302;
-      res.setHeader("Location",instagramOAuthRedirect(state.origin,status,{...extra,destination:"accounts"}));
+      res.setHeader("Location",instagramOAuthRedirect(state.origin,status,{...extra,destination:state.destination==="calendar"?"calendar":"accounts"}));
       res.setHeader("Cache-Control","no-store");
       res.end();
     };
@@ -205,8 +209,8 @@ async function handleInstagramOAuthCallback(req,res) {
     ]);
     appId=id;appSecret=secret;
     if(!configId)return finish("error",{reason:"meta_unified_login_config_missing"});
-    const target=INSTAGRAM_OAUTH_ACCOUNTS[String(state.account_id)];
-    if(!target||target.username!==state.username)return finish("error",{reason:"invalid_state"});
+    if(state.mode==="reconnect"&&!instagramIdValid(state.external_id))return finish("error",{reason:"invalid_state"});
+    if(state.username&&!instagramUsernameValid(state.username))return finish("error",{reason:"invalid_state"});
     const exchange=new URL("https://graph.facebook.com/"+META_GRAPH_VERSION+"/oauth/access_token");
     exchange.searchParams.set("client_id",appId);
     exchange.searchParams.set("client_secret",appSecret);
@@ -220,18 +224,46 @@ async function handleInstagramOAuthCallback(req,res) {
     let businessIdentity,assigned;
     try{
       businessIdentity=await instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/me?fields=id,client_business_id",token);
-      assigned=await instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/me/assigned_instagram_accounts",token);
+      const endpoint="https://graph.facebook.com/"+META_GRAPH_VERSION+"/me/assigned_instagram_accounts";
+      assigned=await instagramGraphRequest(endpoint+"?fields=id,username&limit=50",token).catch(()=>instagramGraphRequest(endpoint,token));
     }catch{return finish("error",{reason:"meta_instagram_assets_unavailable"});}
     const assignedAccounts=Array.isArray(assigned?.data)?assigned.data:[];
-    const match=assignedAccounts.find(item=>String(item.id)===target.externalId);
-    if(!match)return finish("error",{reason:"instagram_account_not_shared"});
+    let selected;
+    if(state.mode==="reconnect"){
+      if(!assignedAccounts.some(item=>String(item.id)===String(state.external_id)))return finish("error",{reason:"instagram_account_not_shared"});
+      selected={id:String(state.external_id)};
+    }else{
+      selected=chooseInstagramAsset(assigned,state.username);
+      if(selected.error&&state.username&&assignedAccounts.length>1&&assignedAccounts.length<=10&&!assigned?.paging?.next&&assignedAccounts.some(item=>!item.username)){
+        const resolved=await Promise.all(assignedAccounts.filter(item=>instagramIdValid(item.id)).map(item=>instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/"+item.id+"?fields=id,username",token).catch(()=>null)));
+        selected=chooseInstagramAsset({data:resolved.filter(Boolean)},state.username);
+      }
+      if(selected.error)return finish("error",{reason:selected.error});
+    }
     let profile;
     try{
-      profile=await instagramGraphRequest("https://graph.facebook.com/"+META_GRAPH_VERSION+"/"+target.externalId+"?fields=id,username",token);
+      const endpoint="https://graph.facebook.com/"+META_GRAPH_VERSION+"/"+selected.id;
+      profile=await instagramGraphRequest(endpoint+"?fields=id,username,profile_picture_url",token).catch(()=>instagramGraphRequest(endpoint+"?fields=id,username",token));
     }catch{return finish("error",{reason:"meta_authorization_required"});}
-    if(String(profile.id)!==target.externalId||String(profile.username||"").toLowerCase()!==target.username){
-      return finish("error",{reason:"reconnect_account_mismatch"});
+    const username=instagramUsername(profile.username),externalId=String(profile.id||"");
+    if(externalId!==selected.id||!instagramUsernameValid(username)||
+       (state.username&&username!==state.username))return finish("error",{reason:"reconnect_account_mismatch"});
+    const dbUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
+    if(!dbUrl)return finish("error",{reason:"connect_failed"});
+    const coreDb=neon(dbUrl),workspace=String(process.env.CF_NEON_ADMIN_WORKSPACE_ID||"");
+    let accountId;
+    if(state.mode==="new"){
+      const [existing]=await coreDb`select id from public.platform_accounts where platform='instagram' and external_account_id=${externalId} limit 1`;
+      if(existing)return finish("error",{reason:"instagram_account_already_registered"});
+      accountId=randomUUID();
+    }else{
+      const [existing]=await coreDb`select id from public.platform_accounts
+        where id=${state.account_id}::uuid and workspace_id=${workspace}::uuid and platform='instagram'
+          and external_account_id=${externalId} and enabled limit 1`;
+      if(!existing)return finish("error",{reason:"instagram_account_mapping_mismatch"});
+      accountId=String(existing.id);
     }
+    const target={key:instagramCredentialKey(accountId,externalId),username,externalId};
     const sealed=sealCredential(token,key);
     await sql`
       insert into cloudent_private.api_credentials
@@ -242,25 +274,26 @@ async function handleInstagramOAuthCallback(req,res) {
         provider=excluded.provider,account_label=excluded.account_label,
         ciphertext=excluded.ciphertext,nonce=excluded.nonce,auth_tag=excluded.auth_tag,updated_at=now()
     `;
-    const dbUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
-    if(!dbUrl)return finish("error",{reason:"connect_failed"});
-    const coreDb=neon(dbUrl);
     const config={
       status:"connected",api_mode:"unified_login",source:"neon-meta-unified-login",
       connection:"oauth_login",username:target.username,instagram_user_id:target.externalId,
       client_business_id:businessIdentity.client_business_id||null,
       token_type:tokenData.token_type||null,token_expires_in:expiresIn||null,
       token_expires_at:expiresIn>0?new Date(Date.now()+expiresIn*1000).toISOString():null,
-      token_storage:"neon_encrypted_vault",last_token_verified_at:new Date().toISOString()
+      token_storage:"neon_encrypted_vault",last_token_verified_at:new Date().toISOString(),
+      profile_picture_url:typeof profile.profile_picture_url==="string"&&profile.profile_picture_url.startsWith("https://")?profile.profile_picture_url:null
     };
-    const changed=await coreDb`
-      update public.platform_accounts
-         set enabled=true,account_label=${target.username},
-             config=coalesce(config,'{}'::jsonb)||${JSON.stringify(config)}::jsonb,
-             updated_at=now()
-       where id=${state.account_id}::uuid and workspace_id=${String(process.env.CF_NEON_ADMIN_WORKSPACE_ID||"")}::uuid
-         and platform='instagram' and external_account_id=${target.externalId}
-       returning id
+    const changed=state.mode==="new"?await coreDb`
+      insert into public.platform_accounts(id,platform,external_account_id,account_label,enabled,config,workspace_id,owner_user_id)
+      values(${accountId}::uuid,'instagram',${target.externalId},${target.username},true,${JSON.stringify(config)}::jsonb,${workspace}::uuid,${state.uid}::uuid)
+      on conflict (platform,external_account_id) do nothing
+      returning id
+    `:await coreDb`
+      update public.platform_accounts set account_label=${target.username},
+        config=coalesce(config,'{}'::jsonb)||${JSON.stringify(config)}::jsonb,updated_at=now()
+      where id=${accountId}::uuid and workspace_id=${workspace}::uuid and platform='instagram'
+        and external_account_id=${target.externalId} and enabled
+      returning id
     `;
     if(!changed[0])return finish("error",{reason:"connect_failed"});
     const currentIntegration=await coreDb`
@@ -271,14 +304,14 @@ async function handleInstagramOAuthCallback(req,res) {
         insert into public.integrations
           (provider,enabled,account_label,external_account_id,config,last_verified_at,updated_at)
         values
-          ('instagram',true,${target.username},${target.externalId},${JSON.stringify({...config,platform_account_id:state.account_id})}::jsonb,now(),now())
+          ('instagram',true,${target.username},${target.externalId},${JSON.stringify({...config,platform_account_id:accountId})}::jsonb,now(),now())
         on conflict (provider) do update set
           enabled=true,account_label=excluded.account_label,
           external_account_id=excluded.external_account_id,config=excluded.config,
           last_verified_at=now(),updated_at=now()
       `;
     }
-    return finish("success",{username:target.username,account_id:state.account_id});
+    return finish("success",{username:target.username,account_id:accountId});
   }catch(error){
     console.error("neon-instagram-oauth-callback",String(error?.message||error).slice(0,180));
     if(finish)return finish("error",{reason:"connect_failed"});
@@ -490,3 +523,4 @@ export default async function handler(req,res){
   return send(res,404,{ok:false,error:"not_found"});
 
 }
+

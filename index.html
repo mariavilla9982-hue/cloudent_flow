@@ -5378,8 +5378,18 @@ function focusCloudLogin(){
     if(email)email.focus();
   },80);
 }
-async function connectInstagram(platformAccountId=null,motherId=null,returnPage="settings"){
+async function connectInstagram(platformAccountId=null,motherId=null,returnPage="settings",requestedUsername=null){
   if(!cloudSession){focusCloudLogin();return}
+  if(NEON_BACKEND&&!platformAccountId&&!motherId&&requestedUsername===null){
+    const destination=returnPage==="calendar"?"calendar":"accounts";
+    $("#modalHost").innerHTML=`<div class="modal"><div class="modal-box">
+      <div class="modal-head"><b>Conectar nova conta Instagram</b><button type="button" class="btn" onclick="closeModal()">Fechar</button></div>
+      <p class="muted">Informe o @ da conta que deseja conectar ou deixe em branco se for compartilhar apenas uma conta pelo login oficial da Meta.</p>
+      <div class="field"><label for="newInstagramUsername">Usuário do Instagram (opcional)</label><input id="newInstagramUsername" placeholder="@seuusuario" maxlength="31" autocomplete="off" autocapitalize="none"></div>
+      <div class="toolbar"><button type="button" class="btn primary" id="connectInstagramBtn" onclick="connectInstagram(null,null,'${destination}',document.getElementById('newInstagramUsername').value)">Continuar com a Meta</button></div>
+    </div></div>`;
+    return;
+  }
   const btn=$("#connectInstagramBtn");
   if(btn){btn.disabled=true;btn.textContent="Abrindo Instagram…"}
   try{
@@ -5387,7 +5397,7 @@ async function connectInstagram(platformAccountId=null,motherId=null,returnPage=
     if(NEON_BACKEND){
       const response=await fetch("/api/auth-recovery?action=instagram-oauth-start",{
         method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({platform_account_id:platformAccountId,mother_id:motherId,return_page:returnPage})
+        body:JSON.stringify({platform_account_id:platformAccountId,mother_id:motherId,return_page:returnPage,username:requestedUsername||""})
       });
       const data=await response.json().catch(()=>({}));
       if(!response.ok||!data.ok)throw new Error(data.error||"instagram_oauth_unavailable");
@@ -5399,20 +5409,24 @@ async function connectInstagram(platformAccountId=null,motherId=null,returnPage=
       });
     }
     const authUrl=new URL(r?.url||"");
-    if(authUrl.origin!=="https://www.instagram.com"||authUrl.pathname!=="/oauth/authorize")throw new Error("O servidor retornou um endereço de login inválido.");
+    const officialInstagram=authUrl.origin==="https://www.instagram.com"&&authUrl.pathname==="/oauth/authorize";
+    const officialMeta=NEON_BACKEND&&authUrl.origin==="https://www.facebook.com"&&/^\/v\d+\.\d+\/dialog\/oauth$/.test(authUrl.pathname);
+    if(authUrl.username||authUrl.password||(!officialInstagram&&!officialMeta))throw new Error("O servidor retornou um endereço de login inválido.");
     window.location.assign(authUrl.toString());
   }catch(e){
     const messages={
       instagram_oauth_not_configured:"Cadastre o App ID e o App Secret da Meta em Configurações → Chaves de API.",
       meta_unified_login_config_missing:"Cadastre também o Config ID do Login Unificado em Configurações → Chaves de API.",
       instagram_oauth_credentials_missing:"O App ID ou App Secret não foi encontrado no cofre Neon.",
-      instagram_account_not_allowed:"Selecione Jujuh ou JapinhahBR para conectar.",
+      instagram_account_not_allowed:"A conta selecionada não é válida.",
+      instagram_username_invalid:"Confira o @ informado.",
+      instagram_scale_not_supported:"Conecte a conta diretamente pela Central de Contas.",
       instagram_account_mapping_mismatch:"A conta selecionada não corresponde à conta configurada no CloudentFlow.",
       instagram_oauth_origin_invalid:"O endereço atual do CloudentFlow ainda não está autorizado para o login Meta.",
       origin_not_allowed:"A origem da solicitação não foi reconhecida. Atualize o CloudentFlow e tente novamente."
     };
     toast("Falha ao abrir o login do Instagram: "+(messages[e.message]||friendlyCloudentError(e.message)),"err");
-    if(btn){btn.disabled=false;btn.textContent="Conectar Instagram"}
+    if(btn){btn.disabled=false;btn.textContent=requestedUsername===null?"Conectar Instagram":"Continuar com a Meta"}
   }
 }
 async function handleInstagramOAuthReturn(){
@@ -5438,7 +5452,10 @@ async function handleInstagramOAuthReturn(){
         instagram_oauth_invalid_state:"A autorização expirou. Inicie a conexão novamente.",
         meta_unified_login_config_missing:"Cadastre o Config ID do Login Unificado na tela de Chaves de API.",
         meta_instagram_assets_unavailable:"A Meta não devolveu os ativos do Instagram. Confira as permissões da configuração.",
-        instagram_account_not_shared:"A Meta não compartilhou essa conta com o CloudentFlow. Selecione a conta no fluxo da Meta e autorize novamente.",
+        instagram_account_not_shared:"A Meta não compartilhou a conta informada. Selecione o perfil correto e autorize novamente.",
+        instagram_select_one_account:"A Meta compartilhou várias contas. Informe o @ exato da conta que deseja conectar.",
+        instagram_account_already_registered:"Essa conta já existe no histórico e não será reativada automaticamente. Selecione outra conta.",
+        instagram_account_mapping_mismatch:"A conta mudou ou foi desativada durante a conexão.",
         instagram_oauth_redirect_mismatch:"O endereço de retorno da Meta não corresponde ao CloudentFlow configurado.",
         forbidden:"Entre novamente no CloudentFlow com uma conta administradora.",
         meta_authorization_required:"A Meta não confirmou acesso ao perfil e à publicação. Autorize as permissões e confira o acesso do aplicativo ou o convite de testador.",
@@ -13118,7 +13135,7 @@ async function init(){
     try{syncAuthGate();renderAll()}catch(error){console.error("CloudentFlow final render:",error)}
   }
 
-  if(!NEON_BACKEND&&cloudAccess?.role==="admin")await handleInstagramOAuthReturn().catch(err=>console.warn("Instagram OAuth return:",err));
+  if(cloudAccess?.role==="admin")await handleInstagramOAuthReturn().catch(err=>console.warn("Instagram OAuth return:",err));
   if(!NEON_BACKEND)await handleXOAuthReturn().catch(err=>console.warn("X OAuth return:",err));
 
   if(!NEON_BACKEND){
@@ -13268,7 +13285,7 @@ async function saveProductionTrial(button){
 init();
 </script>
 <script src="/runninghub-points.js?v=2"></script>
-<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=11"></script>
+<script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=12"></script>
 <script src="/genjutsu-ui.js?v=40"></script>
 <script src="/genjutsu-v3-ui.js?v=11"></script>
 <script id="cloudentMotionControlScript" src="/motion-control-production.js?v=26"></script>

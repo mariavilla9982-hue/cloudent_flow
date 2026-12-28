@@ -129,6 +129,8 @@
   };
 
   async function handleOAuthReturn(){
+    // Neon handles the official Meta callback in the native SPA.
+    if(NEON_BACKEND)return;
     let u;try{u=new URL(window.location.href)}catch{return}
     const status=u.searchParams.get("instagram_oauth");
     if(!status)return;
@@ -160,3 +162,4 @@
     handleOAuthReturn().catch(err=>console.error("Instagram OAuth return",err));
   },0);
 })();
+
