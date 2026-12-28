@@ -149,23 +149,49 @@
     if(!Number.isFinite(percent)||percent<0||percent>100)return '';
     const rounded=Math.round(percent);
     return '<div class="genjutsu-pipeline-progress" style="display:grid!important;gap:5px!important;width:100%;min-width:0;box-sizing:border-box;margin:7px 0">'+
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap"><span style="font-size:11px!important;color:#bdc4cf!important">Progresso por etapas</span><strong style="font-size:18px!important;line-height:1.2;color:#eceff5!important;font-variant-numeric:tabular-nums">'+rounded+'%</strong></div>'+
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap"><span style="font-size:11px!important;color:#bdc4cf!important">Etapas internas do Cloudent</span><strong style="font-size:18px!important;line-height:1.2;color:#eceff5!important;font-variant-numeric:tabular-nums">'+rounded+'%</strong></div>'+
       '<div class="production-progress genjutsu-track" style="height:8px!important;width:100%!important;min-width:0;margin:0!important;background:#323840!important" role="progressbar" aria-label="Progresso por etapas do CloudentFlow (não é o percentual real do nó)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+rounded+'"><i style="width:'+rounded+'%;background:#79d7b4!important"></i></div></div>';
   }
-  function telemetryMarkup(job){
-    const child=job.production,t=child?.genjutsu?.telemetry;
-    if(!t||t.taskId!==String(child?.runninghub_task_id||''))return child?.status==='running'?'<div class="genjutsu-node-progress" style="font-size:13px!important;line-height:1.45!important;color:#c5cbd3!important">Aguardando eventos de nós do RunningHub…</div>':'';
-    const current=t.current,active=child.status==='running',observed=Date.parse(t.observedAt);
-    const fresh=Number.isFinite(observed)&&Date.now()-observed<90000;
-    const label=current?(active&&fresh?'Nó em execução: ':'Último nó observado: ')+'#'+current.id+(current.name?' · '+current.name:''):'';
+  function providerMonitorModel(job, now=Date.now()){
+    const child=job?.production, state=child?.genjutsu, taskId=String(child?.runninghub_task_id||'');
+    if(!taskId)return null;
+    const raw=String(state?.providerStatus||'').toUpperCase();
+    const status=({QUEUED:'Na fila',RUNNING:'Em execução',SUCCESS:'Concluído',FAILED:'Falhou',CANCELED:'Cancelado',CANCELLED:'Cancelado'})[raw]||'Sem confirmação';
+    const terminal=['SUCCESS','FAILED','CANCELED','CANCELLED'].includes(raw);
+    const t=state?.telemetry?.taskId===taskId?state.telemetry:null;
+    const observed=Date.parse(t?.observedAt||'');
+    const fresh=Number.isFinite(observed)&&observed<=now+5000&&now-observed<90000;
+    const active=raw==='RUNNING'&&child.status==='running';
+    const validId=v=>/^[A-Za-z0-9_.:-]{1,64}$/.test(String(v??''));
+    const current=t?.current&&validId(t.current.id)?t.current:null;
     const progress=current&&Number.isFinite(current.value)&&Number.isFinite(current.max)&&current.max>0&&current.value>=0&&current.value<=current.max;
-    const history=(Array.isArray(t.history)?t.history:[]).slice(-40).reverse();
-    return '<div class="genjutsu-node-telemetry" style="display:grid!important;gap:8px!important;font-size:14px!important;line-height:1.4!important;min-width:0;width:100%;box-sizing:border-box;padding:10px 12px;margin:8px 0;border:1px solid #383b41;border-radius:9px;background:#17191d">'+
+    const history=(Array.isArray(t?.history)?t.history:[]).filter(n=>n&&validId(n.id)).slice(-40).reverse();
+    const started=Date.parse(current?.startedAt||'');
+    return {status,terminal,active,fresh,current,progress:!!progress&&active&&fresh,observed:Number.isFinite(observed)?observed:null,
+      started:Number.isFinite(started)&&started<=now?started:null,history,
+      availability:!t||!Number.isFinite(observed)?'Sem eventos oficiais de nós':active&&fresh&&current?'Recebendo eventos do provedor':terminal?'Histórico da execução':'Última observação (sem atualização recente)'};
+  }
+  function telemetryMarkup(job){
+    const monitor=providerMonitorModel(job);
+    if(!monitor)return '';
+    const {status,terminal,active,fresh,current,progress,observed,started,history,availability}=monitor;
+    const label=current?(active&&fresh?'Nó em execução: ':'Último nó observado: ')+'#'+current.id+(current.name?' · '+current.name:''):'';
+    const historyLabel={executed:'Concluído',cached:'Cache',advanced:'Avançou',failed:'Falhou',interrupted:'Interrompido'};
+    const detail=history.map(n=>{
+      const start=Date.parse(n.startedAt||''),end=Date.parse(n.endedAt||'');
+      const elapsed=Number.isFinite(start)&&Number.isFinite(end)&&end>=start?' · '+Math.round((end-start)/1000)+'s':'';
+      return '<div style="overflow-wrap:anywhere;margin:4px 0">#'+e(n.id)+(n.name?' · '+e(n.name):'')+' · '+e(historyLabel[n.state]||'Observado')+elapsed+'</div>';
+    }).join('');
+    const eventTime=observed!==null?new Date(observed).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
+    return '<section class="genjutsu-node-telemetry" aria-label="Monitor RunningHub" style="display:grid!important;gap:8px!important;font-size:14px!important;line-height:1.4!important;min-width:0;width:100%;box-sizing:border-box;padding:10px 12px;margin:8px 0;border:1px solid #383b41;border-radius:9px;background:#17191d">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="font-size:13px!important;color:#f1f3f5!important">Monitor RunningHub</strong><small style="font-size:12px!important;color:#d7dce3!important">'+e(status)+'</small></div>'+
+      '<small style="font-size:12px!important;color:#c5cbd3!important">'+e(availability)+(eventTime?' · '+e(eventTime):'')+'</small>'+
       (label?'<div style="font-size:15px!important;font-weight:650!important;line-height:1.35!important;color:#f1f3f5!important;overflow-wrap:anywhere">'+e(label)+'</div>':'')+
       (progress?'<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:23px!important;font-weight:700!important;line-height:1.1!important;color:#eaf5ff!important;font-variant-numeric:tabular-nums">'+Math.round(100*current.value/current.max)+'%</span><span style="font-size:13px!important;color:#cad1d9!important">'+e(current.value)+'/'+e(current.max)+' etapas do nó</span></div><div class="production-progress genjutsu-track" style="height:9px!important;width:100%!important;min-width:0;margin:0!important;background:#323840!important" role="progressbar" aria-label="Progresso real do nó" aria-valuemin="0" aria-valuemax="'+e(current.max)+'" aria-valuenow="'+e(current.value)+'"><i style="width:'+Math.round(100*current.value/current.max)+'%"></i></div>':'')+
-      (current?.startedAt?'<div style="font-size:13px!important;color:#d7dce3!important;font-variant-numeric:tabular-nums;line-height:1.4!important" data-gen-node-start="'+Date.parse(current.startedAt)+'" data-gen-node-end="'+(active&&fresh?0:observed)+'">Tempo observado no nó</div>':'')+
-      (history.length?'<details data-gen-node-history style="font-size:13px!important;color:#d7dce3!important"><summary style="font-size:13px!important;cursor:pointer">Histórico de nós ('+history.length+')</summary>'+history.map(n=>'<div style="overflow-wrap:anywhere;margin:4px 0">#'+e(n.id)+(n.name?' · '+e(n.name):'')+' · '+e(({executed:'Concluído',cached:'Cache',advanced:'Avançou',failed:'Falhou',interrupted:'Interrompido'})[n.state]||'Observado')+(n.startedAt&&n.endedAt?' · '+Math.max(0,Math.round((Date.parse(n.endedAt)-Date.parse(n.startedAt))/1000))+'s':'')+'</div>').join('')+'</details>':'')+
-      '</div>';
+      (started!==null&&observed!==null&&observed>=started?'<div style="font-size:13px!important;color:#d7dce3!important;font-variant-numeric:tabular-nums;line-height:1.4!important" data-gen-node-start="'+started+'" data-gen-node-end="'+observed+'">Tempo observado no nó</div>':'')+
+      (!current&&active?'<small style="font-size:12px!important;color:#c5cbd3!important">Nó atual e percentual real indisponíveis. O progresso por etapas acima é interno.</small>':'')+
+      (history.length?'<details data-gen-node-history style="font-size:13px!important;color:#d7dce3!important"><summary style="font-size:13px!important;cursor:pointer">Histórico de nós ('+history.length+')</summary>'+detail+'</details>':'')+
+      '</section>';
   }
   function drawJobs(){
     const section=root(),node=section?.querySelector('[data-gen-jobs]');if(!node)return;
