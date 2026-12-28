@@ -96,7 +96,7 @@
   }
 
   function productionWorkflowTabs(){
-    const workflows=[[MOTION,"Motion Control V7"],[GENJUTSU,"GENJUTSU 0"]];
+    const workflows=[[MOTION,"Motion Control V7"],[GENJUTSU,"VYSSEA"]];
     return '<div class="production-workflow-tabs" role="tablist" aria-label="Fluxo da Produção IA">'+
       workflows.map(([key,label])=>'<button type="button" role="tab" aria-selected="'+(activeMode===key)+
         '" class="production-workflow-tab'+(activeMode===key?' active':'')+
