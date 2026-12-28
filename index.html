@@ -12441,7 +12441,7 @@ function neonCredentialsMarkup(){
   ];
   const accountResults=(neonInstagramValidation?.accounts||[]).map(a=>
     '<div class="ui3-info-row"><span>'+esc(a.account||"Instagram")+'</span><b class="'+(a.valid?"ok":"warn")+'">'+
-    (a.valid?"Conectada e validada":esc(a.error||"Não validada"))+'</b></div>').join("");
+    (a.valid?"Conectada e validada · "+esc(a.quota_usage)+"/"+esc(a.quota_total)+" publicações":esc(a.error||"Não validada")+(a.stage?" · "+esc(a.stage):""))+'</b></div>').join("");
   return `<div class="card ui3-panel">
     <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
     <p class="muted">Para conectar uma nova conta diretamente no Instagram, cadastre o Instagram App ID e Instagram App Secret. As chaves do Facebook ficam disponíveis para contas vinculadas anteriormente. Os tokens são criptografados no Neon.</p>
@@ -12459,14 +12459,13 @@ function neonCredentialsMarkup(){
       <span class="muted">${neonBackblazeValidation?.verified?"Listagem de bucket autorizada.":neonBackblazeValidation?.error?"Falha no teste de armazenamento.":"Ainda não testado."}</span></div>
     </section>
     <section class="card ui3-panel" style="margin-top:14px">
-      <div class="ui3-panel-head"><div><span>Meta · Instagram Login</span><h3>Contas de publicação</h3></div><span class="status-pill ${neonInstagramValidation?.ok?"ok":"warn"}">${neonInstagramValidation?.ok?"Tokens válidos": "Autorização necessária"}</span></div>
+      <div class="ui3-panel-head"><div><span>Meta · Instagram Login</span><h3>Contas de publicação</h3></div><span class="status-pill ${neonInstagramValidation?.ok?"ok":"warn"}">${neonInstagramValidation?.ok?"Tokens válidos":neonInstagramValidation?"Verificação pendente":"Aguardando teste"}</span></div>
       <p class="muted">Conecte cada conta uma vez. A Meta entrega o token ao CloudentFlow automaticamente; nenhum token individual precisa ser copiado.</p>
       <div class="toolbar">
-        <button class="btn primary" onclick="connectInstagram('c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a',null,'accounts')">Autorizar Jujuh</button>
-        <button class="btn primary" onclick="connectInstagram('baab42af-479d-4501-88d6-598be5c4e768',null,'accounts')">Autorizar JapinhahBR</button>
+        <button class="btn primary" onclick="connectInstagram(null,null,'accounts')">Conectar Instagram</button>
         <button class="btn" onclick="validateNeonInstagramAccounts(this)" ${neonIntegrationValidationBusy?"disabled":""}>Testar tokens salvos</button>
       </div>
-      <div class="ui3-info-rows">${accountResults||'<div class="ui3-info-row"><span>Jujuh e JapinhahBR</span><b>Tokens guardados; validação pendente.</b></div>'}</div>
+      <div class="ui3-info-rows">${accountResults||'<div class="ui3-info-row"><span>Contas conectadas</span><b>Teste para confirmar a autorização.</b></div>'}</div>
       <div class="ui3-info-row"><span>URI de redirecionamento Instagram</span><code id="instagramOAuthRedirectUri">${esc(location.origin+"/instagram-oauth-callback")}</code><button class="btn btn-sm" onclick="copyInstagramOAuthRedirectUri()">Copiar URI</button></div>
       <p class="note">A URI acima deve estar autorizada em Meta Developers → API do Instagram → Configurações do login da empresa. A autorização não publica nenhum Reel.</p>
     </section>

@@ -1,4 +1,4 @@
-const CACHE="cloudentflow-pwa-v155";
+const CACHE="cloudentflow-pwa-v156";
 const APP_SHELL="/";
 const STATIC=[APP_SHELL,"/manifest.webmanifest","/cloudent-icon.svg","/cloudent-notification-icon.svg"];
 
@@ -173,7 +173,8 @@ self.addEventListener("fetch",event=>{
   let url;
   try{url=new URL(request.url)}catch{return}
 
-  if(url.origin!==self.location.origin||url.pathname.startsWith("/api/"))return;
+  if(url.origin!==self.location.origin||url.pathname.startsWith("/api/")||
+     url.pathname==="/instagram-oauth-callback"||url.searchParams.has("instagram_oauth"))return;
 
   // Fresh studio assets first; retain the last good copy for offline reopens.
   if(["/production-studio.css","/production-studio.js","/calendar-feed.css","/calendar-feed.js"].includes(url.pathname)){
