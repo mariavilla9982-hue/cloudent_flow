@@ -5606,25 +5606,21 @@ function loadCalendarQueueRows(compact=false){
 }
 function calendarAccountId(a){return String(a?.id||a?.platform_account_id||"")}
 function calendarInstagramAccounts(){
-  const allowed=new Set(["jujuhmartinss","japinhahbr"]);
-  const loaded=(platformAccounts||[]).filter(a=>
+  // The live account list is authoritative. Never synthesize old account IDs
+  // or restrict the calendar to previously connected usernames.
+  return (platformAccounts||[]).filter(a=>
     String(a?.platform||"").toLowerCase()==="instagram"&&
-    allowed.has(String(a?.account_label||a?.username||"").replace(/^@/,"").toLowerCase())
+    a?.enabled===true&&
+    !["disconnected","needs_reconfiguration","reconnect_required"].includes(String(a?.config?.status||"").toLowerCase())
   );
-  if(typeof NEON_BACKEND==="undefined"||!NEON_BACKEND)return loaded;
-  // Stable Neon account IDs let the calendar render and retain schedules even
-  // while Meta accounts are disconnected or account discovery is unavailable.
-  const prepared=[
-    {id:"c5f2fdd6-00e8-4ca7-adb8-281aa922ad0a",platform:"instagram",account_label:"jujuhmartinss",enabled:false,config:{username:"jujuhmartinss",status:"reconnect_required"}},
-    {id:"baab42af-479d-4501-88d6-598be5c4e768",platform:"instagram",account_label:"japinhahbr",enabled:false,config:{username:"japinhahbr",status:"reconnect_required"}}
-  ];
-  const byId=new Map(loaded.map(a=>[calendarAccountId(a),a]));
-  for(const account of prepared)if(!byId.has(account.id))byId.set(account.id,account);
-  return [...byId.values()];
 }
 function calendarEnsureAccount(){
   const accounts=calendarInstagramAccounts();
-  if(!accounts.length)return "";
+  if(!accounts.length){
+    calendarActiveAccountId="";
+    localStorage.removeItem(CALENDAR_ACCOUNT_KEY);
+    return "";
+  }
   if(accounts.some(a=>calendarAccountId(a)===String(calendarActiveAccountId||"")))return calendarActiveAccountId;
   calendarActiveAccountId=calendarAccountId(accounts[0]);
   localStorage.setItem(CALENDAR_ACCOUNT_KEY,calendarActiveAccountId);
@@ -7328,6 +7324,18 @@ function calendarPage(){
     window.__cfCalendarAccountHydrating=true;
     setTimeout(()=>syncFromBackend().then(()=>{if(currentPage==="calendar")calendarPage()}).catch(e=>toast(e.message,"err")).finally(()=>{window.__cfCalendarAccountHydrating=false}),0);
   }
+  if(!calendarEnsureAccount()){
+    $("#calendar").innerHTML=`
+      <div class="ui3-page-head calendar-head calendar-head-v2">
+        <div><span class="ui3-eyebrow">PLANEJAMENTO</span><h2>Calendário de publicação</h2></div>
+      </div>
+      <div class="card">
+        <h3>Nenhuma conta do Instagram conectada</h3>
+        <p class="muted">Conecte uma conta para acessar o calendário e agendar vídeos.</p>
+        <button type="button" class="btn primary" onclick="connectInstagram(null,null,'calendar')">Conectar Instagram</button>
+      </div>`;
+    return;
+  }
   const dates=weekDates(),weekdays=["dom.","seg.","ter.","qua.","qui.","sex.","sáb."];
   const atToday=state.weekStart===currentCalendarStartISO();
   const auto=automationData?.settings?.automation||{};
@@ -8359,6 +8367,7 @@ async function clearCurrentWeek(){
 }
 
 function openScheduleModal(presetDate=null,extraManual=false){
+  if(!calendarEnsureAccount()){toast("Conecte uma conta Instagram para agendar.","warn");return}
   const dates=weekDates();
   const auto=!calendarAccountPolicy()&&smartSchedulerEnabled()&&!extraManual;
   $("#modalHost").innerHTML=`<div class="modal"><div class="modal-box">

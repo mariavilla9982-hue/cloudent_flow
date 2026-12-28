@@ -63,7 +63,7 @@
   window.addEventListener('focus',queueGuard,{passive:true});
   queueGuard();
 
-  loadScript('/calendar-connect-core.js?v=8','calendar-core');
+  loadScript('/calendar-connect-core.js?v=9','calendar-core');
   loadScript('/calendar-mobile-hotfix.js?v=1','calendar-mobile-hotfix');
   loadScript('/dashboard-multi-account-patch.js?v=4','dashboard-multi-account');
   loadScript('/virals-patch.js?v=3','virals');
