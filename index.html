@@ -12467,8 +12467,8 @@ function neonCredentialsMarkup(){
         <button class="btn" onclick="validateNeonInstagramAccounts(this)" ${neonIntegrationValidationBusy?"disabled":""}>Testar tokens salvos</button>
       </div>
       <div class="ui3-info-rows">${accountResults||'<div class="ui3-info-row"><span>Jujuh e JapinhahBR</span><b>Tokens guardados; validação pendente.</b></div>'}</div>
-      <div class="ui3-info-row"><span>URI de redirecionamento Meta</span><code id="instagramOAuthRedirectUri">${esc(location.origin+"/api/auth-recovery?action=instagram-oauth-callback")}</code><button class="btn btn-sm" onclick="copyInstagramOAuthRedirectUri()">Copiar URI</button></div>
-      <p class="note">No Meta Developers, crie uma configuração em Facebook Login for Business → Configurations com Instagram basic e Instagram content publish. Cadastre a URI de retorno na configuração e use o Config ID acima. A autorização não publica nenhum Reel.</p>
+      <div class="ui3-info-row"><span>URI de redirecionamento Instagram</span><code id="instagramOAuthRedirectUri">${esc(location.origin+"/instagram-oauth-callback")}</code><button class="btn btn-sm" onclick="copyInstagramOAuthRedirectUri()">Copiar URI</button></div>
+      <p class="note">A URI acima deve estar autorizada em Meta Developers → API do Instagram → Configurações do login da empresa. A autorização não publica nenhum Reel.</p>
     </section>
     <div class="toolbar" style="margin-top:14px"><button class="btn" onclick="loadNeonCredentialStatus(true,this)">↻ Atualizar status das chaves</button><span class="muted">${neonCredentialLoading?"Validando…":neonCredentialBackend.connected?"Cofre Neon acessível.":"Aguardando validação do banco."}</span></div>
   </div>`;
@@ -12509,7 +12509,7 @@ async function saveNeonCredential(key,button){
 }
 
 async function copyInstagramOAuthRedirectUri(){
-  const uri=location.origin+"/api/auth-recovery?action=instagram-oauth-callback";
+  const uri=location.origin+"/instagram-oauth-callback";
   try{await navigator.clipboard.writeText(uri);toast("URI de redirecionamento copiada.","ok")}
   catch{toast("Não consegui copiar a URI. Selecione e copie o endereço exibido.","warn")}
 }

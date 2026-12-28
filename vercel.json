@@ -104,6 +104,10 @@
   ],
   "rewrites": [
     {
+      "source": "/instagram-oauth-callback",
+      "destination": "/api/auth-recovery?action=instagram-oauth-callback"
+    },
+    {
       "source": "/x-studio",
       "destination": "/api/route-guard?path=x-studio"
     },

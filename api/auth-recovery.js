@@ -58,6 +58,27 @@ function credentialSameOrigin(req) {
 
 const META_GRAPH_VERSION = "v27.0";
 const INSTAGRAM_GRAPH_VERSION = "v26.0";
+const INSTAGRAM_DIRECT_CALLBACK_PATH = "/instagram-oauth-callback";
+const INSTAGRAM_LEGACY_CALLBACK_PATH = "/api/auth-recovery?action=instagram-oauth-callback";
+
+// Older Instagram redirects can append '?' even when redirect_uri already
+// has a query. Normalize only this exact callback action, never other routes.
+function parseInstagramOAuthUrl(raw) {
+  let url=new URL(raw||"/","https://cloudent.invalid");
+  const action=url.searchParams.get("action")||"";
+  if(url.pathname==="/api/auth-recovery"&&action.startsWith("instagram-oauth-callback?")){
+    const params=new URLSearchParams(action.slice("instagram-oauth-callback?".length));
+    url.searchParams.set("action","instagram-oauth-callback");
+    for(const name of ["code","state","error","error_reason","error_description"]){
+      for(const value of params.getAll(name))url.searchParams.append(name,value);
+    }
+  }
+  return url;
+}
+function isInstagramOAuthCallback(url) {
+  return url.pathname===INSTAGRAM_DIRECT_CALLBACK_PATH||
+    (url.pathname==="/api/auth-recovery"&&url.searchParams.get("action")==="instagram-oauth-callback");
+}
 const INSTAGRAM_DIRECT_SCOPES = "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_messages,instagram_business_manage_insights";
 async function readInstagramDirectCredentials(sql,key) {
   const [appId,appSecret]=await Promise.all([
@@ -138,7 +159,6 @@ async function handleInstagramOAuthStart(req,res,body) {
   const origin=appOrigin(req);
   const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim().toLowerCase();
   if(!origin||new URL(origin).host!==host)return send(res,400,{ok:false,error:"instagram_oauth_origin_invalid"});
-  const redirectUri=origin+"/api/auth-recovery?action=instagram-oauth-callback";
   try{
     const {sql,key}=credentialDb();
     const dbUrl=String(process.env.CF_NEON_APP_DATABASE_URL||"").trim();
@@ -157,6 +177,7 @@ async function handleInstagramOAuthStart(req,res,body) {
       target={username,externalId:String(account.external_account_id),direct:account.config?.api_mode==="instagram_login"};
     }
     const direct=!target||target.direct;
+    const redirectUri=origin+(direct?INSTAGRAM_DIRECT_CALLBACK_PATH:INSTAGRAM_LEGACY_CALLBACK_PATH);
     const {appId,appSecret,configId}=direct?await readInstagramDirectCredentials(sql,key):{
       appId:await readCredentialValue(sql,key,"meta_app_id"),
       appSecret:await readCredentialValue(sql,key,"meta_app_secret"),
@@ -192,16 +213,26 @@ async function handleInstagramOAuthStart(req,res,body) {
 }
 async function handleInstagramOAuthCallback(req,res) {
   if(req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
-  const url=new URL(req.url||"/","https://cloudent.invalid");
+  const url=parseInstagramOAuthUrl(req.url);
+  res.setHeader("Referrer-Policy","no-referrer");
   let key,sql,appId,appSecret,finish=null;
   try{
     ({sql,key}=credentialDb());
-    const state=readInstagramOAuthState(url.searchParams.get("state"),key);
-    if(!state)return send(res,400,{ok:false,error:"instagram_oauth_invalid_state"});
     const requestHost=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim().toLowerCase();
+    const state=url.searchParams.getAll("state").length===1?readInstagramOAuthState(url.searchParams.get("state"),key):null;
+    if(!state){
+      const origin=appOrigin(req);
+      if(new URL(origin).host.toLowerCase()!==requestHost)return send(res,400,{ok:false,error:"instagram_oauth_invalid_state"});
+      res.statusCode=302;
+      res.setHeader("Location",instagramOAuthRedirect(origin,"error",{reason:"invalid_state",destination:"accounts"}));
+      res.setHeader("Cache-Control","no-store");
+      return res.end();
+    }
+    const direct=state.provider==="instagram_direct_login";
+    const validRedirect=state.redirect_uri===state.origin+INSTAGRAM_LEGACY_CALLBACK_PATH||
+      (direct&&state.redirect_uri===state.origin+INSTAGRAM_DIRECT_CALLBACK_PATH);
     if(new URL(state.redirect_uri).host.toLowerCase()!==requestHost||
-       state.origin!==new URL(state.redirect_uri).origin||
-       !state.redirect_uri.endsWith("/api/auth-recovery?action=instagram-oauth-callback")){
+       state.origin!==new URL(state.redirect_uri).origin||!validRedirect){
       return send(res,400,{ok:false,error:"instagram_oauth_redirect_mismatch"});
     }
     finish=(status,extra={})=>{
@@ -213,14 +244,13 @@ async function handleInstagramOAuthCallback(req,res) {
     if(url.searchParams.has("error")||url.searchParams.has("error_reason")){
       return finish("cancelled");
     }
-    const code=String(url.searchParams.get("code")||"");
+    const code=url.searchParams.getAll("code").length===1?String(url.searchParams.get("code")||""):"";
     if(!code)return finish("error",{reason:"missing_code"});
     const session=await neonSession(req).catch(()=>({ok:false}));
     if(!session.ok||session.access?.role!=="admin"||session.access?.user_id!==state.uid||
        state.uid!==String(process.env.CF_NEON_ADMIN_LEGACY_USER_ID||"")){
       return finish("error",{reason:"forbidden"});
     }
-    const direct=state.provider==="instagram_direct_login";
     if(state.provider&&!direct&&state.provider!=="meta_unified_login")return finish("error",{reason:"invalid_state"});
     if(state.mode==="reconnect"&&!instagramIdValid(state.external_id))return finish("error",{reason:"invalid_state"});
     if(state.username&&!instagramUsernameValid(state.username))return finish("error",{reason:"invalid_state"});
@@ -437,11 +467,12 @@ export default async function handler(req,res){
     return res.end();
   }
 
-  const action=String(new URL(req.url||"/","https://cloudent.invalid").searchParams.get("action")||"").trim();
+  const requestUrl=parseInstagramOAuthUrl(req.url);
+  if(isInstagramOAuthCallback(requestUrl))return handleInstagramOAuthCallback(req,res);
+  const action=String(requestUrl.searchParams.get("action")||"").trim();
   if(action==="credentials")return handleCredentials(req,res);
   if(action==="instagram-worker")return runNeonInstagramWorker(req,res);
   if(action==="instagram-oauth-start")return handleInstagramOAuthStart(req,res,req.body&&typeof req.body==="object"?req.body:{});
-  if(action==="instagram-oauth-callback")return handleInstagramOAuthCallback(req,res);
   if(action==="core")return neonCore(req,res);
   if(action==="app"){
     if(req.method!=="GET")return send(res,405,{ok:false,error:"method_not_allowed"});
