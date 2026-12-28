@@ -51,8 +51,8 @@
       el.textContent=elapsedText(el.dataset.pipelineStarted);
   }
   const defaultVideoWorkflow='genjutsu';
-  const videoWorkflows=[{key:'genjutsu',label:'GENJUTSU 0'},{key:'motion_control',label:'Motion Control V7'}];
-  const workflowLabel=j=>j.meta?.video_workflow?.key==='genjutsu'?'GENJUTSU 0':videoWorkflows.find(w=>w.key===j.meta?.video_workflow?.key)?.label||'Motion Control V7';
+  const videoWorkflows=[{key:'genjutsu',label:'VYSSEA'},{key:'motion_control',label:'Motion Control V7'}];
+  const workflowLabel=j=>j.meta?.video_workflow?.key==='genjutsu'?'VYSSEA':videoWorkflows.find(w=>w.key===j.meta?.video_workflow?.key)?.label||'Motion Control V7';
   function workflowSelector(d){
     return '<label class="pipeline-workflow"><b>Workflow após Face Swap</b><select name="video_workflow" '+(d.workflowLocked?'disabled':'')+'>'+videoWorkflows.map(w=>'<option value="'+w.key+'" '+((d.workflow||defaultVideoWorkflow)===w.key?'selected':'')+'>'+w.label+'</option>').join('')+'</select><small>A foto gerada no Face Swap segue diretamente para o vídeo.'+(d.workflowLocked?' Escolha fixada neste envio.':'')+'</small></label>';
   }
@@ -121,7 +121,7 @@
     if(!preview)return;
     const active=sheet&&entry.manualSheet===sheet.id;
     preview.hidden=!active;if(active){preview.href=sheet.preview_url;const image=preview.querySelector('img');image.src=sheet.preview_url;image.referrerPolicy='no-referrer';}
-    const label=root.querySelector('[data-luma-manual-status]');if(label)label.textContent=active?'Folha manual cadastrada · direto ao GENJUTSU 0':'Folha manual indisponível. Cadastre em Gerenciar folhas.';
+    const label=root.querySelector('[data-luma-manual-status]');if(label)label.textContent=active?'Folha manual cadastrada · direto ao VYSSEA':'Folha manual indisponível. Cadastre em Gerenciar folhas.';
   }
   const imageTypes=['image/jpeg','image/png','image/webp'];
   function safeImage(f){return f&&imageTypes.includes(f.type)&&f.size>0&&f.size<=10*1024*1024;}
@@ -189,7 +189,7 @@
   function batchMode(d){
     if(!neonSheets())return characterSelector()+workflowSelector(d);
     const ready=d.mode==='ready',manual=manualLuma(d),direct=directProduction(d);
-    return '<label class="pipeline-mode"><b>Modo de produção</b><select name="production_mode" '+(d.workflowLocked?'disabled':'')+'><option value="automatic" '+(!direct?'selected':'')+'>Face Swap automático</option><option value="luma_manual" '+(manual?'selected':'')+'>Luma — Folha manual · sem Face Swap</option><option value="ready" '+(ready?'selected':'')+'>Foto pronta · direto ao GENJUTSU 0</option></select></label><div data-auto-mode '+(direct?'hidden':'')+'>'+characterSelector()+workflowSelector(d)+'</div><div class="pipeline-ready-photo" '+(!ready?'hidden':'')+'><label>Foto pronta (JPG, PNG ou WebP)<input name="ready_photo" type="file" accept="image/jpeg,image/png,image/webp" '+(d.workflowLocked?'disabled':'')+'></label>'+(d.urls.ready?'<img alt="Foto pronta" src="'+e(d.urls.ready)+'">':'')+'<p class="muted">O vídeo e a foto seguem diretamente para o GENJUTSU 0, sem Face Swap.</p></div>'+(manual?'<div class="pipeline-ready-photo"><a data-luma-manual-preview target="_blank" rel="noopener noreferrer" hidden><img alt="Luma — Folha manual" loading="eager"></a><p data-luma-manual-status class="muted">Carregando folha manual…</p></div>':'');
+    return '<label class="pipeline-mode"><b>Modo de produção</b><select name="production_mode" '+(d.workflowLocked?'disabled':'')+'><option value="automatic" '+(!direct?'selected':'')+'>Face Swap automático</option><option value="luma_manual" '+(manual?'selected':'')+'>Luma — Folha manual · sem Face Swap</option><option value="ready" '+(ready?'selected':'')+'>Foto pronta · direto ao VYSSEA</option></select></label><div data-auto-mode '+(direct?'hidden':'')+'>'+characterSelector()+workflowSelector(d)+'</div><div class="pipeline-ready-photo" '+(!ready?'hidden':'')+'><label>Foto pronta (JPG, PNG ou WebP)<input name="ready_photo" type="file" accept="image/jpeg,image/png,image/webp" '+(d.workflowLocked?'disabled':'')+'></label>'+(d.urls.ready?'<img alt="Foto pronta" src="'+e(d.urls.ready)+'">':'')+'<p class="muted">O vídeo e a foto seguem diretamente para o VYSSEA, sem Face Swap.</p></div>'+(manual?'<div class="pipeline-ready-photo"><a data-luma-manual-preview target="_blank" rel="noopener noreferrer" hidden><img alt="Luma — Folha manual" loading="eager"></a><p data-luma-manual-status class="muted">Carregando folha manual…</p></div>':'');
   }
   style.textContent+='[data-batch-list]{display:grid;gap:16px}.pipeline-upload-entry{border:1px solid #303030;background:#111;border-radius:12px;padding:14px;display:grid;gap:12px;min-width:0}.pipeline-upload-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.pipeline-upload-head strong{min-width:0;font-size:12px;overflow-wrap:anywhere}.pipeline-upload-head .btn{flex:none;font-size:11px}.pipeline-upload-entry [data-entry-status]{font-size:12px;color:#aaa;margin:0}@media(max-width:420px){.pipeline-upload-head{align-items:flex-start;flex-direction:column}.pipeline-upload-entry{padding:10px}}';
   const drafts={},busy=new Set(),previewCache=new Map(),viewFilters={},searchTerms={},resultCache=new Map();let jobs=[],loading=false,timer=null,generation=0,owner=cloudSession?.user?.id||'';
@@ -286,7 +286,7 @@
               if(uid!==cloudSession?.user?.id)throw new Error('Sessão alterada durante o envio.');
               await request('image-pipeline-complete',{job_id:ticket.job_id});
             }
-            entry.sent=true;entry.error='';completed++;if(row)row.textContent=manual?'Luma — Folha manual encaminhada ao GENJUTSU.':'Foto pronta encaminhada ao GENJUTSU.';continue;
+            entry.sent=true;entry.error='';completed++;if(row)row.textContent=manual?'Luma — Folha manual encaminhada ao VYSSEA.':'Foto pronta encaminhada ao VYSSEA.';continue;
           }
           entry.reference=entry.reference||new File([await extractFirstFrameBlob(entry.urls.original,{skipBlank:true})],'primeiro-frame.jpg',{type:'image/jpeg'});
           for(const c of characters.filter(c=>entry.characters.includes(c.id))){
@@ -400,10 +400,10 @@
     if(m.provider_queue_waiting&&!j.runninghub_task_id&&j.status==='waiting')return 'Aguardando vaga no RunningHub';
     if(j.production?.status==='ready')return 'Vídeo pronto';
     if(pipelineStatus(j)==='ready')return m.source==='face_swap_natural'?'Vídeo pronto':'Imagem pronta';
-    if(m.input_mode==='manual_frame'&&j.production){return 'Foto pronta · GENJUTSU '+({running:'gerando vídeo',queued:'na fila',failed:'com falha',cancelled:'cancelado'}[j.production.status]||'aguardando');}
+    if(m.input_mode==='manual_frame'&&j.production){return 'Foto pronta · VYSSEA '+({running:'gerando vídeo',queued:'na fila',failed:'com falha',cancelled:'cancelado'}[j.production.status]||'aguardando');}
     if(m.neon_photo&&m.video_workflow?.key==='genjutsu'&&m.stage==='control_motion'){
       const next={running:'gerando vídeo',queued:'na fila do RunningHub',uploading:'enviando ao RunningHub',failed:'com falha',cancelled:'cancelado'}[j.production?.status]||'aguardando na fila';
-      return 'Face Swap concluído · GENJUTSU '+next;
+      return 'Face Swap concluído · VYSSEA '+next;
     }
     if(j.status==='failed'||j.production?.status==='failed')return 'Falha em '+({face_swap:'Face Swap',upscale:'Upscale',control_motion:'Control Motion'}[m.error_stage||m.stage]||'processamento');
     return {UPLOADING:'Aguardando upload',UPLOADED:'Arquivos enviados',FACE_SWAP_RUNNING:'Face Swap processando…',FACE_SWAP_COMPLETED:'Face Swap concluído',UPSCALE_RUNNING:'Face Swap ✓ · Upscale processando…',CONTROL_MOTION_RUNNING:'Face Swap ✓ · Vídeo em processamento…',COMPLETED:'Concluído'}[m.pipeline_status]||'Aguardando';
