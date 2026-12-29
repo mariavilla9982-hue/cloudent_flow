@@ -224,6 +224,7 @@
       const bar=validProgress?'<div class="production-progress genjutsu-track" role="progressbar" aria-label="Progresso do nó atual" aria-valuemin="0" aria-valuemax="'+value.max+'" aria-valuenow="'+value.value+'"><i style="width:'+progress+'%"></i></div>':'';
       const step=workflowStep(job);
       const detail=validProgress?'<small class="genjutsu-node-progress">'+(value.node!=null?'Nó '+e(value.node)+' · ':'')+value.value+'/'+value.max+'</small>':'';
+      const variants=child?.genjutsu?.variants||[];
       const id=e(job.id),n=jobs.length-i,model=job.meta?.character_name||(job.meta?.input_mode==='manual_frame'?'Frame enviado':'Modelo');
       const media=job.media,hasFrame=media?.frame!==false,hasOriginal=media?.original!==false;
       const prioritized=!!(job.queue_priority_at||child?.queue_priority_at);
@@ -247,8 +248,9 @@
         workflowMarkup(step,finished&&!cancelled,activity&&!validProgress,failed||cancelled||uncertain)+pipelineProgressMarkup(job,live&&!uncertain)+bar+detail+telemetryMarkup(job)+retryMarkup(job)+
         '<div class="genjutsu-times">'+elapsedMarkup(job,finished||failed)+'</div>'+
         (error?'<em role="alert" title="'+e(error)+'">'+e(error)+'</em>':'')+'</div>'+
-        '<div class="production-job-actions gv3-primary-actions"'+(hasResult||retry?'':' hidden')+'>'+(hasResult?'<button type="button" class="btn primary" data-preview="'+id+'">Ver vídeo</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
-        (hasResult?'<button type="button" class="btn" data-calendar="'+id+'"'+(child.status==='ready'?'':' disabled aria-describedby="gen-calendar-wait-'+id+'"')+'>Agendar</button>'+(child.status==='ready'?'':'<small id="gen-calendar-wait-'+id+'" role="status">O agendamento será liberado quando a finalização da task terminar.</small>'):'')+
+        '<div class="production-job-actions gv3-primary-actions"'+(hasResult||retry||variants.length?'':' hidden')+'>'+
+        (variants.length?variants.map(fps=>'<button type="button" class="btn primary" data-preview="'+id+'" data-fps="'+fps+'">Ver '+fps+' fps</button><button type="button" class="btn" data-download="'+id+'" data-fps="'+fps+'">Baixar '+fps+' fps</button>').join(''):hasResult?'<button type="button" class="btn primary" data-preview="'+id+'">Ver vídeo</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
+        (hasResult?'<button type="button" class="btn" data-calendar="'+id+'"'+(child.status==='ready'?'':' disabled aria-describedby="gen-calendar-wait-'+id+'"')+'>'+(variants.length?'Agendar 30 fps':'Agendar')+'</button>'+(child.status==='ready'?'':'<small id="gen-calendar-wait-'+id+'" role="status">O agendamento será liberado quando a finalização da task terminar.</small>'):'')+
         (retry?'<button type="button" class="btn" data-retry="'+id+'"'+(retrying?' disabled aria-busy="true"':'')+'>'+(retrying?'Retomando…':'Tentar novamente')+'</button>':'')+
         '</div></div></div></article>';
     }).join('')||'<div class="production-empty"><b>Nenhum vídeo na fila</b><small>Adicione um vídeo e uma foto em Nova geração.</small></div>';
@@ -288,11 +290,11 @@
     }
   }
 
-  function previewURL(id,kind='frame'){
+  function previewURL(id,kind='frame',fps=''){
     const job=jobs.find(j=>j.id===id),stamp=job?.meta?.upscale_result?.path||job?.meta?.face_swap_result?.path||job?.frame_storage_path||'';
-    const key=id+':'+kind+':'+(kind==='result'?job?.production?.result_video_id:stamp);let cached=previewCache.get(key);
+    const key=id+':'+kind+fps+':'+(kind==='result'?job?.production?.result_video_id:stamp);let cached=previewCache.get(key);
     if(!cached||cached.expires<Date.now()){
-      const path=kind==='result'?'?resource=image-pipeline-result&workflow=genjutsu&id='+encodeURIComponent(job?.production?.id||id)
+      const path=kind==='result'?'?resource=image-pipeline-result&workflow=genjutsu&id='+encodeURIComponent(job?.production?.id||id)+(fps?'&fps='+fps:'')
         :'?resource=image-pipeline-preview&id='+encodeURIComponent(id)+(kind==='original'?'&kind=original':kind==='verified-frame'?'&verified=1':'');
       cached={expires:Date.now()+15*60*1000,promise:cloudFetch(path,{signal:AbortSignal.timeout(15000)})};
       previewCache.set(key,cached);const entry=cached;
@@ -352,10 +354,10 @@
     await render('frame');
   }
 
-  async function showMedia(id,kind){
+  async function showMedia(id,kind,fps=''){
     const uid=owner,rev=revision,seq=++mediaRevision,host=document.getElementById('modalHost');if(!host)return;
     closeModal();
-    const title={result:'Resultado VYSSEA',original:'Vídeo original',frame:'Frame / personagem',prompt:'Prompt gerado · somente leitura'}[kind];
+    const title={result:'Resultado VYSSEA'+(fps?' · '+fps+' fps':''),original:'Vídeo original',frame:'Frame / personagem',prompt:'Prompt gerado · somente leitura'}[kind];
     host.innerHTML='<div class="modal production-preview-modal" data-gen-modal role="dialog" aria-modal="true" aria-label="'+title+'"><div class="modal-box production-preview-box"><div class="modal-head"><b>'+title+'</b><button type="button" class="btn" data-gen-close>Fechar</button></div><div data-gen-canvas role="status" aria-live="polite">Carregando prévia…</div></div></div>';
     const modal=host.querySelector('[data-gen-modal]'),canvas=modal.querySelector('[data-gen-canvas]'),button=modal.querySelector('[data-gen-close]');
     modal.mediaController=new AbortController();
@@ -371,7 +373,7 @@
     };
     button.focus();
     try{
-      const result=kind==='prompt'?await cloudFetch('?resource=image-pipeline-prompt&id='+encodeURIComponent(id)):await previewURL(id,kind);
+      const result=kind==='prompt'?await cloudFetch('?resource=image-pipeline-prompt&id='+encodeURIComponent(id)):await previewURL(id,kind,fps);
       if(uid!==cloudSession?.user?.id||rev!==revision||seq!==mediaRevision||!modal.isConnected||modal.mediaController.signal.aborted||!active())return;
       if(kind==='prompt'){
         if(result.source==='manual')modal.querySelector('.modal-head b')?.replaceChildren('Prompt manual · somente leitura');
@@ -458,6 +460,7 @@
           if(uid!==cloudSession?.user?.id||rev!==revision)throw new Error('Sessão alterada.');
           entry.locked=true;drawEntries();message('Preparando '+entry.file.name+'…');
           const seconds=await duration(entry);
+          if(seconds>15)throw new Error('O VYSSEA aceita vídeos de até 15 segundos.');
           if(entry.inputMode==='manual_frame'&&!entry.frame)throw new Error('Escolha o frame da personagem.');
           const frame=entry.frame||(entry.autoFrame??=new File([await extractFirstFrameBlob(entry.url,{skipBlank:true})],'primeiro-frame.jpg',{type:'image/jpeg'}));
           if(uid!==cloudSession?.user?.id||rev!==revision)throw new Error('Sessão alterada.');
@@ -589,7 +592,11 @@
         message(video?'Vídeo original preenchido no formulário.':'Frame preenchido no formulário.');
         return;
       }
-      if(button.dataset.preview){await showStudioResult(id);return;}
+      if(button.dataset.preview){
+        if(button.dataset.fps)await showMedia(id,'result',button.dataset.fps);
+        else await showStudioResult(id);
+        return;
+      }
       if(button.dataset.original||button.dataset.frame||button.dataset.prompt){await showMedia(id,button.dataset.prompt?'prompt':button.dataset.original?'original':'frame');return;}
       if(button.dataset.priority){
         const job=jobs.find(j=>j.id===id),prioritized=!!(job?.queue_priority_at||job?.production?.queue_priority_at);
@@ -608,9 +615,9 @@
         else await sendProductionResultToBulk(productionId,button);
       }
       else{
-        const result=await previewURL(id,'result');if(uid!==cloudSession?.user?.id||rev!==revision)return;
+        const result=await previewURL(id,'result',button.dataset.fps);if(uid!==cloudSession?.user?.id||rev!==revision)return;
         if(button.dataset.download){
-          await downloadMedia(result.url,'genjutsu-'+id+'.mp4',()=>uid===cloudSession?.user?.id&&rev===revision);
+          await downloadMedia(result.url,'vyssea-'+id+(button.dataset.fps?'-'+button.dataset.fps+'fps':'')+'.mp4',()=>uid===cloudSession?.user?.id&&rev===revision);
         }
       }
       await refresh();
@@ -715,7 +722,7 @@
     container.classList.remove('motion-control-mode');container.classList.add('studio-page');mediaRevision++;
     const tabs=[['motion_control','Motion Control V7'],['genjutsu','VYSSEA']].map(([key,name])=>'<button class="production-workflow-tab '+(key==='genjutsu'?'active':'')+'" '+(key==='genjutsu'?'data-genjutsu-tab':'')+' type="button" role="tab" aria-selected="'+(key==='genjutsu')+'" onclick="CloudentMotionControl.setMode(\''+key+'\')">'+name+'</button>').join('')+'<button class="production-workflow-tab" type="button" role="tab" aria-selected="false" data-workflow-import-tab>Importar workflow</button>';
     const inputs=[['video','Vídeo de referência','video/mp4,video/webm,video/quicktime','▶'],['frame','Foto da personagem','image/jpeg,image/png,image/webp','▧']].map(([kind,label,accept,icon])=>'<div class="production-drop production-drop-live" data-gen-drop="'+kind+'" tabindex="0" role="button" aria-label="Escolher '+label+'"><input id="genjutsu-'+kind+'" type="file" data-gen-file="'+kind+'" accept="'+accept+'" hidden><div class="production-upload-preview"><span class="production-drop-icon">'+icon+'</span></div><button type="button" class="production-draft-clear" data-clear="'+kind+'" aria-label="Remover '+label+'">×</button><label class="production-upload-overlay" for="genjutsu-'+kind+'"><b class="production-upload-title">'+label+'</b><small class="production-upload-meta">Clique para escolher o arquivo</small></label></div>').join('');
-    container.innerHTML='<div class="ui3-page-head production-head"><div><h2>VYSSEA</h2></div></div><div class="production-workflow-tabs" role="tablist" aria-label="Fluxo da Produção IA">'+tabs+'</div>'+
+    container.innerHTML='<div class="ui3-page-head production-head"><div><h2>VYSSEA</h2><small>Movimento facial · até 15 s · 24 e 30 fps</small></div></div><div class="production-workflow-tabs" role="tablist" aria-label="Fluxo da Produção IA">'+tabs+'</div>'+
       (window.CloudentPoints?.header()||'')+'<section data-genjutsu-root data-owner="'+e(owner)+'"><div class="genjutsu-input-column"><div class="genjutsu-upload-workspace"><div class="genjutsu-compose"><div class="gv3-panel production-upload-card"><div class="ui3-panel-head"><h3>Nova geração</h3></div><div class="production-input-grid">'+inputs+'</div><div class="genjutsu-fixed-models" data-gen-fixed-models></div><label class="genjutsu-draft-character">Modelo do Face Swap<select data-draft-character><option value="">Escolha a modelo</option></select></label><p class="production-note" data-draft-route role="status"></p><details class="studio-prompt" data-draft-prompt-options hidden><summary>Prompt manual (opcional)</summary><label class="genjutsu-manual-prompt"><textarea aria-label="Prompt manual" data-manual-prompt rows="4" maxlength="64000" placeholder="Deixe em branco para gerar o prompt automaticamente."></textarea></label></details><button type="button" class="btn primary production-add-btn" data-send-manual disabled>Adicionar à fila</button><p data-draft-error role="alert"></p></div></div></div>'+
       '<details class="studio-diagnostics"><summary>Controles da fila e informações de uso</summary><div><p class="muted" data-gen-config role="status">Conferindo configuração…</p><p class="muted">Vídeo até 30 MiB · frame JPG, PNG ou WebP até 10 MiB.</p><label class="genjutsu-limit">Prompts em preparação <select data-gen-prompt-limit aria-label="Limite de prompts simultâneos"><option value="1" selected>1 vídeo por vez</option></select></label><button type="button" class="btn" data-refresh>↻ Atualizar</button><details class="genjutsu-auto"><summary>Preparar com uma modelo salva</summary><label>Vídeos de referência<input data-auto-videos type="file" accept="video/mp4,video/webm,video/quicktime" multiple></label><div data-gen-entries></div><button type="button" class="btn primary" data-send disabled>Adicionar à fila</button></details></div></details>'+
       '<p data-gen-status role="status" aria-live="polite"></p><p data-gen-error role="alert"></p></div><div class="gv3-panel production-queue-card"><div class="ui3-panel-head genjutsu-queue-heading"><h3>Fila de produção</h3><span data-gen-count>0 vídeo(s)</span><button type="button" class="btn" data-retry-all hidden>Tentar todos novamente</button></div><nav class="gv3-filters" aria-label="Filtrar vídeos"><button type="button" class="active" data-gen-filter="all">Todos</button><button type="button" data-gen-filter="running">Em andamento</button><button type="button" data-gen-filter="ready">Prontos</button></nav><div class="gv3-jobs" data-gen-jobs></div></div></section>';
