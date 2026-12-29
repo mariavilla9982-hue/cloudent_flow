@@ -111,6 +111,7 @@
   window.startCalendarInstagramOAuth=async function(accountId=null){
     if(!cloudSession){focusCloudLogin();return}
     if(accountId&&!calendarInstagramAccounts().some(a=>calendarAccountId(a)===accountId)){toast("Essa conta não está disponível.","err");return}
+    if(NEON_BACKEND){await connectInstagram(accountId,null,"calendar");return}
     const btn=document.getElementById(accountId?"calendarReconnectInstagramBtn":"calendarConnectInstagramBtn");
     if(btn){btn.disabled=true;btn.textContent="Abrindo Instagram..."}
     try{
@@ -128,6 +129,8 @@
   };
 
   async function handleOAuthReturn(){
+    // Neon handles the official Meta callback in the native SPA.
+    if(NEON_BACKEND)return;
     let u;try{u=new URL(window.location.href)}catch{return}
     const status=u.searchParams.get("instagram_oauth");
     if(!status)return;
@@ -159,3 +162,4 @@
     handleOAuthReturn().catch(err=>console.error("Instagram OAuth return",err));
   },0);
 })();
+

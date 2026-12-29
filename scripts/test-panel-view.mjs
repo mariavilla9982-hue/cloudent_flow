@@ -52,7 +52,7 @@ function renderPipelineFixture(withHelpers){
  const list={dataset:{},innerHTML:'',querySelector:()=>null};
  const form={addEventListener:()=>{}};
  const root={dataset:{},innerHTML:'',querySelector:s=>s==='form'?form:null};
- const document={createElement:()=>({textContent:''}),head:{appendChild:()=>{}},getElementById:id=>id==='faceSwap'?root:null,querySelector:()=>list};
+ const document={createElement:()=>({textContent:''}),head:{appendChild:()=>{}},getElementById:id=>id==='faceSwap'?root:null,querySelector:()=>list,querySelectorAll:()=>[]};
  const c=vm.createContext({document,window:{},cloudSession:null,currentPage:'faceSwap',console,Set,Map,Date,setInterval:()=>1,esc:String,cloudFetch:async()=>({jobs:[]})});
  if(withHelpers)vm.runInContext(helper,c);
  vm.runInContext(pipeline,c);

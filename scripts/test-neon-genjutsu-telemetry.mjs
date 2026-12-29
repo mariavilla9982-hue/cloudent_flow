@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { graphNodeNames, reduceNodeTelemetry } from '../lib/neon-genjutsu-telemetry.js';
+const id='2134997507339804674',names=graphNodeNames({data:JSON.stringify({'970':{class_type:'VHS_LoadVideo'},'482':{class_type:'VHS_VideoCombine',_meta:{title:'Saída'}}})});
+assert.equal(names['970'],'VHS_LoadVideo');assert.equal(names['482'],'Saída');
+const ev=(type,data)=>({type,data:{prompt_id:id,...data}});
+let s=reduceNodeTelemetry(null,ev('executing',{node:'970'}),id,names,1000);
+assert.equal(s.current.name,'VHS_LoadVideo');
+assert.equal(reduceNodeTelemetry(s,{type:'progress',data:{prompt_id:'another',node:'970',value:3,max:4}},id,names,2000),null);
+assert.equal(reduceNodeTelemetry(s,{type:'progress',data:{node:'970',value:3,max:4}},id,names,2000),null);
+s=reduceNodeTelemetry(s,ev('progress',{node:'970',value:3,max:4}),id,names,2000);assert.equal(s.current.value,3);
+s=reduceNodeTelemetry(s,ev('executing',{node:'482'}),id,names,3000);assert.equal(s.history[0].state,'advanced');assert.equal(s.current.name,'Saída');
+s=reduceNodeTelemetry(s,ev('executed',{node:'482'}),id,names,4000);assert.equal(s.current,null);assert.equal(s.history.at(-1).state,'executed');
+s=reduceNodeTelemetry(s,ev('execution_cached',{nodes:['496']}),id,names,5000);assert.equal(s.history.at(-1).state,'cached');
+assert.equal(reduceNodeTelemetry(s,ev('progress',{node:'970',value:5,max:4}),id,names,6000),null);
+const next=reduceNodeTelemetry(s,{type:'executing',data:{prompt_id:'new',node:'482'}},'new',names,7000);assert.equal(next.history.length,0);
+console.log('PASS task-scoped node telemetry, real progress, observed transitions, completion, cache and retry isolation');

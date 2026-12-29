@@ -63,7 +63,7 @@
   window.addEventListener('focus',queueGuard,{passive:true});
   queueGuard();
 
-  loadScript('/calendar-connect-core.js?v=8','calendar-core');
+  loadScript('/calendar-connect-core.js?v=10','calendar-core');
   loadScript('/calendar-mobile-hotfix.js?v=1','calendar-mobile-hotfix');
   loadScript('/dashboard-multi-account-patch.js?v=4','dashboard-multi-account');
   loadScript('/virals-patch.js?v=3','virals');
@@ -71,3 +71,4 @@
   loadScript('/virals-foryou-browser-hotfix.js?v=1','virals-foryou-browser-hotfix');
   loadScript('/virals-foryou-watchdog.js?v=1','virals-foryou-watchdog');
 })();
+

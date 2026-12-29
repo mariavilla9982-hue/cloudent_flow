@@ -1,22 +1,31 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-process.env.SUPABASE_PROJECT_REF='aaaaaaaaaaaaaaaaaaaa';process.env.SUPABASE_URL='https://aaaaaaaaaaaaaaaaaaaa.supabase.co';process.env.SUPABASE_PUBLISHABLE_KEY='sb_publishable_test';
+import process from 'node:process';
+process.env.NEON_AUTH_BASE_URL='https://neon.test/auth';
+process.env.CF_NEON_ADMIN_AUTH_USER_ID='neon-owner-user';
+process.env.CF_NEON_ADMIN_LEGACY_USER_ID='8ab89cf8-699e-4ae8-833f-1f215f1d4d69';
+process.env.CF_NEON_ADMIN_WORKSPACE_ID='workspace';
+process.env.CF_NEON_APP_ORIGIN='https://cloudent-flow.vercel.app';
 const {default:handler}=await import('../api/auth-recovery.js');
 const {OWNER_ID}=await import('../lib/owner-session.js');
-let role='admin',id=OWNER_ID,unavailable=false,failRotatedProof=false,refreshStatus=200,calls=[];
-const session=()=>({access_token:'fresh-access',refresh_token:'rotated-refresh',expires_at:Date.now()/1000+3600,user:{id,email:'test@example.invalid'}});
-global.fetch=async(url,options)=>{calls.push(url);if(url.includes('/auth/v1/token?grant_type=refresh_token')){assert.equal(JSON.parse(options.body).refresh_token,'remembered');return Response.json(refreshStatus===200?session():{error:'rejected'},{status:refreshStatus});}if(url.includes('action=login'))return Response.json({ok:true,role,workspace_id:'workspace',session:session()});assert(url.includes('action=session'));if(unavailable||failRotatedProof&&options.headers.Authorization==='Bearer fresh-access')return Response.json({ok:false},{status:503});if(options.headers.Authorization==='Bearer expired')return Response.json({ok:false},{status:401});return Response.json({ok:true,role,user_id:id,email:'test@example.invalid',workspace_id:'workspace',expires_at:new Date(Date.now()+3600000).toISOString()});};
-async function request(cookie='',method='GET',url='/api/auth-recovery?action=form'){const res={headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v},end(s){this.body=s}};await handler({url,method,headers:{cookie,origin:'https://cloudent-flow.vercel.app',host:'cloudent-flow.vercel.app'},body:{email:'test@example.invalid',password:'test'}},res);return res;}
-let r=await request();assert.equal(calls.length,0);assert(r.body.includes('<form'));
-r=await request('cf_access=good');assert.equal(r.statusCode,200);assert(r.body.includes('Acesso confirmado'));assert(!r.body.includes('<form'));assert(!r.body.includes('cloudentflow-login-audit-pending'));
-role='x_user';r=await request('cf_access=good');assert(r.body.includes('<form'),'Reis keeps login');role='admin';id='different-admin';r=await request('cf_access=good');assert(r.body.includes('<form'),'another admin is not the owner');id=OWNER_ID;
-calls=[];r=await request('cf_access=expired; cf_owner_refresh=remembered');assert(r.body.includes('Acesso confirmado'));assert.equal(calls.filter(x=>x.includes('grant_type=refresh_token')).length,1);assert(r.headers['set-cookie'].some(x=>x.includes('cf_owner_refresh=rotated-refresh')&&x.includes('Max-Age=2592000')&&x.includes('HttpOnly; Secure; SameSite=Lax')));
-unavailable=true;calls=[];r=await request('cf_access=good; cf_owner_refresh=remembered');assert.equal(r.statusCode,503);assert(!r.headers['set-cookie']);assert(!calls.some(x=>x.includes('grant_type=refresh_token')));unavailable=false;
-failRotatedProof=true;r=await request('cf_owner_refresh=remembered');assert.equal(r.statusCode,503);assert(!r.body.includes('Acesso confirmado'));assert(r.headers['set-cookie'].some(x=>x.startsWith('cf_owner_refresh=rotated-refresh')),'retain rotated credential without granting access during membership outage');failRotatedProof=false;
-refreshStatus=503;r=await request('cf_owner_refresh=remembered');assert.equal(r.statusCode,503);assert(!r.headers['set-cookie']);refreshStatus=400;r=await request('cf_owner_refresh=remembered');assert(r.body.includes('<form'));assert(r.headers['set-cookie'].every(x=>x.includes('Max-Age=0')));refreshStatus=200;
-role='x_user';r=await request('cf_owner_refresh=remembered');assert(r.body.includes('<form'));assert(!r.body.includes('fresh-access'));assert(r.headers['set-cookie'].every(x=>x.includes('Max-Age=0')));role='admin';
-calls=[];r=await request('cf_access=good; cf_owner_refresh=remembered','GET','/api/auth-recovery?action=form&forget=1');assert(r.body.includes('<form'));assert.equal(calls.length,0);assert(r.headers['set-cookie'].every(x=>x.includes('Max-Age=0')));
-r=await request('','POST');assert(r.headers['set-cookie'].some(x=>x.startsWith('cf_owner_refresh=rotated-refresh')));
-role='x_user';r=await request('','POST');assert(r.headers['set-cookie'].some(x=>x.startsWith('cf_owner_refresh=')&&x.includes('Max-Age=0')));assert(!r.headers['set-cookie'].some(x=>x.includes('2592000')));
-const html=fs.readFileSync('index.html','utf8');assert(html.includes('window.location.replace("/api/auth-recovery?action=form&forget=1")'));assert(!html.includes(OWNER_ID));
-console.log('PASS exact owner auto-entry, Reis/other-admin login preserved, server refresh and rotation, transient outage retention, invalid/revoked access closed, logout forgets device and host-only protected cookies');
+let userId='neon-owner-user',unavailable=false,expired=false,calls=0;
+global.fetch=async(url,options)=>{
+  calls++;
+  assert.equal(url,'https://neon.test/auth/get-session');
+  assert(String(options.headers.Cookie||'').includes('session_token='));
+  if(unavailable)return Response.json({error:'unavailable'},{status:503});
+  if(expired)return Response.json({error:'expired'},{status:401});
+  return Response.json({user:{id:userId,email:'test@example.invalid'},session:{expiresAt:new Date(Date.now()+3600000).toISOString()}},{headers:{'set-auth-jwt':'fresh-access'}});
+};
+async function request(cookie='',method='GET',url='/api/auth-recovery?action=form'){
+  const res={headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v},end(s){this.body=s}};
+  const fullCookie=cookie?('session_token=valid; '+cookie):'';
+  await handler({url,method,headers:{cookie:fullCookie,origin:'https://cloudent-flow.vercel.app',host:'cloudent-flow.vercel.app'},body:{email:'test@example.invalid',password:'test'}},res);
+  return res;
+}
+let r=await request();assert.equal(calls,0);assert(r.body.includes('<form'));
+r=await request('cf_access=good');assert.equal(r.statusCode,200);assert(r.body.includes('Acesso confirmado'));assert(!r.body.includes('<form'));assert(!r.body.includes('cloudentflow-login-audit-pending'));assert.equal(OWNER_ID,'8ab89cf8-699e-4ae8-833f-1f215f1d4d69');
+userId='another-user';r=await request('cf_access=good');assert(r.body.includes('<form'),'non-owner account keeps normal login');assert(r.headers['set-cookie'].every(x=>x.includes('Max-Age=0')));
+userId='neon-owner-user';unavailable=true;calls=0;r=await request('cf_access=good');assert.equal(r.statusCode,503);assert(!r.body.includes('Acesso confirmado'));assert.equal(calls,1);unavailable=false;
+expired=true;r=await request('cf_access=good');assert.equal(r.statusCode,200);assert(r.body.includes('<form'));assert(r.headers['set-cookie'].every(x=>x.includes('Max-Age=0')));expired=false;
+calls=0;r=await request('cf_access=good','GET','/api/auth-recovery?action=form&forget=1');assert.equal(calls,0);assert(r.body.includes('<form'));assert(r.headers['set-cookie'].every(x=>x.includes('Max-Age=0')));
+console.log('PASS Neon owner session: exact owner auto-entry, other accounts stay at login, unavailable auth preserves access state, invalid session closes and forget=1 clears cookies');

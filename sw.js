@@ -1,4 +1,4 @@
-const CACHE="cloudentflow-pwa-v125";
+const CACHE="cloudentflow-pwa-v158";
 const APP_SHELL="/";
 const STATIC=[APP_SHELL,"/manifest.webmanifest","/cloudent-icon.svg","/cloudent-notification-icon.svg"];
 
@@ -21,11 +21,11 @@ async function injectCalendarPatch(response){
     if(html.includes('src="/api/auth-config"'))html=html.replace(/<script\b[^>]*src=["']\/api\/auth-config["'][^>]*><\/script>/i,configTag);
     else html=html.replace('<head>','<head>'+configTag);
     // Native and cached documents use the same dashboard, after the inline SPA.
-    const dashboardTag='<script src="/runninghub-points.js?v=2"></script><script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=8"></script>';
+    const dashboardTag='<script src="/runninghub-points.js?v=2"></script><script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=12"></script>';
     html=html.replace(/<script\b[^>]*src=["'][^"']*runninghub-points\.js[^"']*["'][^>]*><\/script>/gi,'');
     html=html.replace(/<script\b[^>]*src=["'][^"']*dashboard-multi-account-patch\.js[^"']*["'][^>]*><\/script>/gi,'');
     html=html.includes('</body>')?html.replace('</body>',dashboardTag+'</body>'):html+dashboardTag;
-    const calendarTag='<script src="/calendar-connect-patch.js?v=8"></script>';
+    const calendarTag='<script src="/calendar-connect-patch.js?v=10"></script>';
     const mobileScheduleTag='<script src="/production-schedule-mobile-patch.js?v=4"></script>';
     const timeHotfixTag='<script src="/production-schedule-time-hotfix.js?v=1"></script>';
     const faceSwapCharacterTag='<script src="/face-swap-character-presets.js?v=6"></script>';
@@ -56,8 +56,8 @@ async function injectCalendarPatch(response){
     html=html.replace(oldViralsPatch,"").replace(oldForYouPatch,"").replace(oldForYouWatchdog,"");
     html=html.replace(/<script\b[^>]*src=["'][^"']*genjutsu-ui\.js[^"']*["'][^>]*><\/script>/gi,"");
 
-    html=html.replace(/genjutsu-v3\.css\?v=\d+/g,'genjutsu-v3.css?v=8');
-    const genTags='<script src="/genjutsu-ui.js?v=25"></script><script src="/genjutsu-v3-ui.js?v=11"></script>';
+    html=html.replace(/genjutsu-v3\.css\?v=\d+/g,'genjutsu-v3.css?v=11');
+    const genTags='<script src="/genjutsu-ui.js?v=42"></script><script src="/genjutsu-v3-ui.js?v=11"></script>';
     html=html.replace(/<script\b[^>]*src=["'][^"']*genjutsu-v3-ui\.js[^"']*["'][^>]*><\/script>/gi,'');
     html=html.includes('</body>')?html.replace('</body>',genTags+'</body>'):html+genTags;
 
@@ -66,11 +66,11 @@ async function injectCalendarPatch(response){
     if(oldFaceSwapCharacter.test(html))html=html.replace(oldFaceSwapCharacter,faceSwapCharacterTag);
     else html=html.includes('</body>')?html.replace('</body>',faceSwapCharacterTag+'</body>'):html+faceSwapCharacterTag;
 
-    html=html.replace(/image-pipeline-ui\.js\?v=\d+/g,'image-pipeline-ui.js?v=24');
-    html=html.replace(/production-studio\.js\?v=\d+/g,'production-studio.js?v=9').replace(/production-studio\.css\?v=\d+/g,'production-studio.css?v=15');
+    html=html.replace(/image-pipeline-ui\.js\?v=\d+/g,'image-pipeline-ui.js?v=40');
+    html=html.replace(/production-studio\.js\?v=\d+/g,'production-studio.js?v=9').replace(/production-studio\.css\?v=\d+/g,'production-studio.css?v=16');
     if(html.includes('image-pipeline-ui.js')){
       if(!html.includes('production-studio.js'))html=html.replace(/<script\b[^>]*src=["'][^"']*image-pipeline-ui\.js[^"']*["'][^>]*><\/script>/i,'<script src="/production-studio.js?v=9"></script>$&');
-      if(!html.includes('production-studio.css'))html=html.replace('</head>','<link rel="stylesheet" href="/production-studio.css?v=15"></head>');
+      if(!html.includes('production-studio.css'))html=html.replace('</head>','<link rel="stylesheet" href="/production-studio.css?v=16"></head>');
     }
     // The staged pipeline owns its queue. Keep the old decorator only for legacy documents.
     if(html.includes('image-pipeline-ui.js'))html=html.replace(oldFaceSwapQueue,'');
@@ -173,7 +173,8 @@ self.addEventListener("fetch",event=>{
   let url;
   try{url=new URL(request.url)}catch{return}
 
-  if(url.origin!==self.location.origin||url.pathname.startsWith("/api/"))return;
+  if(url.origin!==self.location.origin||url.pathname.startsWith("/api/")||
+     url.pathname==="/instagram-oauth-callback"||url.searchParams.has("instagram_oauth"))return;
 
   // Fresh studio assets first; retain the last good copy for offline reopens.
   if(["/production-studio.css","/production-studio.js","/calendar-feed.css","/calendar-feed.js"].includes(url.pathname)){
@@ -263,6 +264,9 @@ self.addEventListener("notificationclick",event=>{
     })
   );
 });
+
+
+
 
 
 

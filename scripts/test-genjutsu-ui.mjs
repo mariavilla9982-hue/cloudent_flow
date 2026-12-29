@@ -5,16 +5,17 @@ import assert from 'node:assert/strict';
 const nodes=new Map();
 function node(){return {innerHTML:'',textContent:'',dataset:{},style:{},disabled:false,value:'',classList:{add(){},remove(){},toggle(){}},setAttribute(k,v){this[k]=v;},removeAttribute(){},replaceChildren(child){this.child=child;},load(){},click(){}};}
 const container=node();let section=null;
-for(const selector of ['[data-gen-entries]','[data-send]','input[type=file]','[data-auto-videos]','[data-send-manual]','[data-manual-prompt]','[data-draft-error]','[data-gen-config]','[data-gen-jobs]','[data-gen-count]','[data-gen-error]','[data-gen-status]','[data-retry-all]'])nodes.set(selector,node());
+for(const selector of ['[data-gen-entries]','[data-send]','input[type=file]','[data-auto-videos]','[data-send-manual]','[data-draft-character]','[data-draft-route]','[data-manual-prompt]','[data-draft-error]','[data-gen-config]','[data-gen-jobs]','[data-gen-count]','[data-gen-error]','[data-gen-status]','[data-retry-all]'])nodes.set(selector,node());
 Object.defineProperty(container,'innerHTML',{set(value){this.html=value;section=node();section.dataset.owner=(value.match(/data-owner="([^"]*)"/)||[])[1];section.querySelector=selector=>nodes.get(selector);},get(){return this.html;}});
 for(const kind of ['video','frame']){const box=node(),parts=new Map(['.production-upload-preview','input','[data-clear]','.production-upload-meta'].map(s=>[s,node()]));box.querySelector=s=>parts.get(s);nodes.set('[data-gen-drop="'+kind+'"]',box);}
+const character=nodes.get('[data-draft-character]');character.closest=()=>character.label??=(node());
 const mediaBoxes={};
 for(const kind of ['original','frame']){const placeholder=node();placeholder.replaceWith=media=>mediaBoxes[kind].media=media;mediaBoxes[kind]={querySelector:()=>placeholder};}
 const target={dataset:{jobMedia:'existing'},isConnected:true,replaceChildren:media=>mediaBoxes.frame.media=media,setAttribute(){},querySelector:s=>s==='.genjutsu-preview-placeholder, img'?{replaceWith:media=>mediaBoxes.frame.media=media}:mediaBoxes[s.includes('original')?'original':'frame']};
 nodes.get('[data-gen-jobs]').querySelectorAll=()=>[target];
-let recoveryJob=null,failedJobs=[],resolveBulk=null,deleteReply={ok:true};
+let recoveryJob=null,failedJobs=[],resolveBulk=null,deleteReply={ok:true},resolveDelete=null,deferDelete=false;
 let timer,frameReads=0,uploads=[],calls=[],failUpload=true,uploadedFiles=[],modal=null,resolveResult=null,deferResult=false,previewFailure=false;
-const modalHost=node();Object.defineProperty(modalHost,'innerHTML',{set(value){if(modal){modal.isConnected=false;modal.mediaController?.abort();}this.html=value;if(!value){modal=null;return;}modal=node();modal.isConnected=true;modal.canvas=node();modal.close=node();modal.close.focus=()=>{};modal.querySelector=s=>s==='[data-gen-close]'?modal.close:modal.canvas;modal.querySelectorAll=()=>[modal.close];},get(){return this.html;}});modalHost.querySelector=()=>modal;
+const modalHost=node();Object.defineProperty(modalHost,'innerHTML',{set(value){if(modal){modal.isConnected=false;modal.mediaController?.abort();}this.html=value;if(!value){modal=null;return;}modal=node();modal.isConnected=true;modal.canvas=node();modal.close=node();modal.close.focus=()=>{};modal.confirm=node();modal.status=node();modal.querySelector=s=>s==='[data-gen-close]'?modal.close:s==='[data-confirm-delete]'?modal.confirm:s==='[data-gen-delete-message]'?modal.status:modal.canvas;modal.querySelectorAll=()=>[modal.close,modal.confirm];},get(){return this.html;}});modalHost.querySelector=()=>modal;
 const video=new File(['source video'], 'video.mp4',{type:'video/mp4'});
 const document={hidden:false,querySelector:s=>s.includes('modalHost')?modal:section,getElementById:id=>id==='production'?container:id==='modalHost'?modalHost:node(),createElement(tag){const el=node();el.addEventListener=(type,handler)=>{el['on'+type]=handler;};el.play=async()=>{};el.replaceChildren=child=>el.child=child;el.appendChild=child=>el.child=child;if(tag==='video'){el.duration=10;Object.defineProperty(el,'src',{get(){return el.savedSrc;},set(value){el.savedSrc=value;queueMicrotask(()=>el.onloadedmetadata?.());}});}return el;}};
 const c=vm.createContext({window:{CloudentConfig:{supabaseUrl:'https://project.supabase.co'},CloudentMotionControl:{mode:'genjutsu'}},document,currentPage:'production',cloudSession:{user:{id:'owner'},access_token:'session'},SUPABASE_KEY:'publishable',crypto,File,Blob,AbortSignal,AbortController,URL:{createObjectURL:()=> 'blob:source',revokeObjectURL(){}},Date,Number,String,Error,Promise,setTimeout:(fn,ms)=>{const id=setTimeout(fn,ms);if(ms>=60000)id.unref();return id;},clearTimeout,setInterval:(fn,ms)=>{if(ms===10000)timer=fn;},queueMicrotask,
@@ -22,7 +23,8 @@ const c=vm.createContext({window:{CloudentConfig:{supabaseUrl:'https://project.s
   uploadFaceSwapPart:async(part,file)=>{uploadedFiles.push(file);uploads.push(part.path);if(part.path==='reference'&&failUpload){failUpload=false;throw Error('upload interrupted');}},
   closeModal:()=>{modalHost.innerHTML='';},cloudFetch:async(path,options)=>{
     calls.push({path,body:options?.body?JSON.parse(options.body):null});
-    if(path.includes('action=image-pipeline-job'))return deleteReply;
+    if(path.includes('action=image-pipeline-job'))return deferDelete?new Promise(resolve=>{resolveDelete=resolve;}):deleteReply;
+    if(path.includes('resource=genjutsu-readiness'))return {active:true,readiness:{ready:true},queue:{promptConcurrency:1}};
     if(path.includes('resource=image-pipeline-characters')){assert(path.includes('metadata=1'));return {characters:[{id:'jujuh',name:'Jujuh'}]};}
     if(path.includes('resource=image-pipeline&'))return {jobs:[...failedJobs,...(recoveryJob?[recoveryJob]:[]),{id:'existing',status:'waiting',meta:{video_workflow:{key:'genjutsu'},source_file_name:'<unsafe>',character_name:'Jujuh',stage:'control_motion'},production:{id:'existing',status:'running',result_video_id:'saved',genjutsu:{providerPending:true}}},{id:'other',meta:{video_workflow:{key:'motion_control'}}}]};
     if(path.includes('action=image-pipeline-retry-genjutsu'))return new Promise(resolve=>{resolveBulk=resolve;});
@@ -38,7 +40,7 @@ let visibilityChanged;document.addEventListener=(name,fn)=>{if(name==='visibilit
 vm.runInContext(fs.readFileSync('genjutsu-ui.js','utf8'),c);
 c.window.CloudentGenjutsu.render(container);
 await new Promise(setImmediate);await new Promise(setImmediate);
-assert(nodes.get('[data-gen-config]').textContent.includes('Ultra 84 GB'));
+assert(nodes.get('[data-gen-config]').textContent.includes('1 vídeo por vez'));
 assert(nodes.get('[data-gen-jobs]').innerHTML.includes('data-download="existing"'));
 assert.match(nodes.get('[data-gen-jobs]').innerHTML,/data-calendar="existing" disabled aria-describedby=/);
 assert.match(nodes.get('[data-gen-jobs]').innerHTML,/O agendamento será liberado/);
@@ -54,7 +56,7 @@ assert(container.innerHTML.includes('genjutsu-upload-workspace'));assert(!contai
 assert(!nodes.get('[data-gen-jobs]').innerHTML.includes('<progress'));
 assert.equal(mediaBoxes.frame.media.src,'https://b2.test/result.mp4');
 assert.equal(mediaBoxes.frame.media.poster,'https://b2.test/frame.webp');
-assert.equal(mediaBoxes.frame.media.controls,true);
+assert.equal(mediaBoxes.frame.media.controls,undefined,'open the larger player via the preview button');
 assert.equal(mediaBoxes.frame.media.playsInline,true);
 const oldMedia=mediaBoxes.frame.media;await c.window.CloudentGenjutsu.refresh();
 assert.equal(mediaBoxes.frame.media,oldMedia,'polling preserves the inline player');
@@ -77,22 +79,48 @@ assert.equal(tickets[0].body.workflow_key,'genjutsu');assert.equal(tickets[0].bo
 assert.equal(frameReads,1);assert.equal(calls.filter(x=>x.path.includes('image-pipeline-complete')).length,1);
 assert.equal(nodes.get('[data-gen-entries]').innerHTML,'');
 // Manual pair uses the user's exact frame, without model selection or extraction.
-assert(container.innerHTML.includes('data-gen-file="video"'));assert(container.innerHTML.includes('data-gen-file="frame"'));assert(container.innerHTML.includes('Frame / personagem'));
+assert(container.innerHTML.includes('data-gen-file="video"'));assert(container.innerHTML.includes('data-gen-file="frame"'));assert(container.innerHTML.includes('Foto da personagem'));
 const manualSend=node();manualSend.hasAttribute=k=>k==='data-send-manual';
 const manualClick=()=>section.onclick({target:{closest:()=>manualSend}});
-const before=calls.length;await manualClick();assert.equal(calls.length,before);assert(nodes.get('[data-gen-error]').textContent.includes('frame'));
+const before=calls.length;await manualClick();assert.equal(calls.length,before);
 const customFrame=new File(['exact custom model frame'],'custom.webp',{type:'image/webp'});
 const choose=(kind,file)=>section.onchange({target:{type:'file',files:[file],dataset:{genFile:kind}}});
-choose('video',video);await manualClick();assert.equal(calls.length,before,'frame is required');
+choose('video',video);await manualClick();assert.equal(calls.length,before,'video alone requires a saved model');
 choose('frame',new File(['bad'],'bad.svg',{type:'image/svg+xml'}));assert(nodes.get('[data-gen-error]').textContent.includes('JPG'));
-choose('frame',customFrame);failUpload=true;await manualClick();assert(nodes.get('[data-draft-error]').textContent.includes('upload interrupted'));await manualClick();
-const manualTickets=calls.filter(x=>x.body?.input_mode==='manual_frame');assert.equal(manualTickets.length,2);assert.equal(manualTickets[0].body.job_id,manualTickets[1].body.job_id);assert.equal(manualTickets[0].body.character_id,undefined);assert.equal(manualTickets[0].body.reference.name,'custom.webp');assert.equal(uploadedFiles.at(-1),customFrame);assert.equal(uploadedFiles.at(-2),video);assert.equal(frameReads,1,'manual frame cannot trigger extraction');
-assert.equal(nodes.get('[data-gen-drop="frame"]').querySelector('.production-upload-meta').textContent,'Clique para escolher o arquivo');
+choose('frame',customFrame);
+assert.equal(nodes.get('[data-send-manual]').textContent,'Analisar e gerar');
+assert.match(nodes.get('[data-draft-route]').textContent,/Gemini analisa o vídeo e a foto/);
+failUpload=true;await manualClick();assert(nodes.get('[data-draft-error]').textContent.includes('upload interrupted'));await manualClick();
+const manualTickets=calls.filter(x=>x.body?.input_mode==='manual_frame');assert.equal(manualTickets.length,2);assert.equal(manualTickets[0].body.job_id,manualTickets[1].body.job_id);assert.equal(manualTickets[0].body.character_id,undefined);assert.equal(manualTickets[0].body.manual_prompt,undefined);assert.equal(manualTickets[0].body.reference.name,'custom.webp');assert.equal(uploadedFiles.at(-1),customFrame);assert.equal(uploadedFiles.at(-2),video);assert.equal(frameReads,1,'manual frame cannot trigger extraction');
+assert.equal(nodes.get('[data-gen-drop="frame"]').querySelector('.production-upload-meta').textContent,'Opcional · escolher foto');
+choose('video',video);
+character.value='jujuh';character.hasAttribute=key=>key==='data-draft-character';
+section.onchange({target:character});
+assert.equal(nodes.get('[data-send-manual]').textContent,'Enviar pelo Face Swap');
+await manualClick();
+const automaticTicket=calls.filter(x=>x.path.includes('image-pipeline-ticket')).at(-1).body;
+assert.equal(automaticTicket.workflow_key,'genjutsu');
+assert.equal(automaticTicket.character_id,'jujuh');
+assert.equal(automaticTicket.input_mode,undefined);
+assert.equal(automaticTicket.reference.name,'primeiro-frame.jpg');
+assert.equal(uploadedFiles.at(-2),video);
+assert.equal(frameReads,2);
 // Inline playback reads the original result; only an explicit click opens a modal.
 assert(calls.some(c=>c.path.includes('image-pipeline-result')));assert.equal(modal,null);
 const clickAction=(dataset)=>{const b=node();b.dataset=dataset;b.hasAttribute=()=>false;return section.onclick({target:{closest:()=>b}});};
 await clickAction({prompt:'existing'});assert.equal(modal.canvas.child.textContent,'subject_definitions: <script>alert(1)</script>');assert.equal(modal.canvas.child.className,'genjutsu-prompt-text');c.closeModal();
 await clickAction({preview:'existing'});assert(modal.isConnected);assert.equal(modal.canvas.child.savedSrc,'https://b2.test/result.mp4');
+// A real media-cell has children: textContent assignment removes them even when the text is unchanged.
+c.closeModal();
+const thumbnail=node();thumbnail.dataset={original:'existing'};thumbnail.hasAttribute=()=>false;thumbnail.classList.contains=k=>k==='production-media-cell';
+const imageChild={tagName:'IMG'};thumbnail.child=imageChild;
+let thumbnailText='';Object.defineProperty(thumbnail,'textContent',{get:()=>thumbnailText,set:value=>{thumbnailText=value;thumbnail.child=null;}});
+await section.onclick({target:{closest:()=>thumbnail}});
+assert.equal(thumbnail.child,imageChild,'opening original video must not erase its thumbnail');
+assert.equal(modal.canvas.child.savedSrc,'https://b2.test/original.mp4');
+c.closeModal();thumbnail.dataset={preview:'existing'};
+await section.onclick({target:{closest:()=>thumbnail}});
+assert.equal(thumbnail.child,imageChild,'opening result must not erase its thumbnail');
 const playing=modal.canvas.child;await c.window.CloudentGenjutsu.refresh();assert.equal(modal.canvas.child,playing);
 modal.onkeydown({key:'Escape',preventDefault(){}});assert.equal(modal,null);
 const cachedReads=calls.filter(x=>x.path.includes('image-pipeline-result')).length;
@@ -133,6 +161,8 @@ assert.match(nodes.get('[data-gen-jobs]').innerHTML,/data-gen-job="existing"/);
 deleteReply={ok:false,error:'Exclusão recusada'};
 await clickAction({delete:'existing'});await confirmDeletion();
 assert.equal(nodes.get('[data-gen-error]').textContent,'Exclusão recusada');
+assert.equal(modal.status.textContent,'Exclusão recusada','error visible in the confirmation');assert.equal(modal.confirm.disabled,false,'retry is available');
+c.closeModal();deferDelete=true;await clickAction({delete:'existing'});const pendingModal=modal;const pendingResult=pendingModal.onclick({target:{closest:s=>s==='[data-confirm-delete]'?{}:null}});await new Promise(setImmediate);assert.equal(modal,pendingModal);assert.equal(modal.confirm.disabled,true);assert.match(modal.status.textContent,/Aguardando confirmação/);resolveDelete({ok:true});await pendingResult;deferDelete=false;assert.equal(modal,null);await new Promise(setImmediate);await new Promise(setImmediate);
 assert.match(nodes.get('[data-gen-jobs]').innerHTML,/data-gen-job="existing"/);
 deleteReply={ok:true};c.confirm=()=>true;
 assert(nodes.get('[data-gen-jobs]').innerHTML.includes('genjutsu-more'));
@@ -157,7 +187,7 @@ console.log('PASS secondary menu calendar, trial, bulk, download, retry and dele
 choose('video',video);choose('frame',customFrame);
 c.cloudSession={user:{id:'another'},access_token:'new-session'};timer();await new Promise(setImmediate);c.window.CloudentGenjutsu.render(container);
 assert.equal(section.dataset.owner,'another');
-assert.equal(nodes.get('[data-gen-drop="frame"]').querySelector('.production-upload-meta').textContent,'Clique para escolher o arquivo');
+assert.equal(nodes.get('[data-gen-drop="frame"]').querySelector('.production-upload-meta').textContent,'Opcional · escolher foto');
 assert.equal(c.window.CloudentGenjutsu.busy,false);
 await new Promise(setImmediate);const readsBeforeHidden=calls.length;document.hidden=true;timer();await new Promise(setImmediate);assert.equal(calls.length,readsBeforeHidden,'hidden tab does not poll');
 document.hidden=false;visibilityChanged();await new Promise(setImmediate);assert(calls.length>readsBeforeHidden,'returning to tab refreshes immediately');
@@ -238,3 +268,28 @@ await c.window.CloudentGenjutsu.refresh();
 assert.match(nodes.get('[data-gen-jobs]').innerHTML,/data-calendar="controls"/);
 assert.equal(nodes.get('[data-gen-count]').textContent,'2 vídeo(s)');
 console.log('PASS deletion, priority and scheduled cards hidden immediately, on polling and reload; unscheduled results return');
+
+// Pipeline milestone progress is visible even when no real node events exist.
+recoveryJob={id:'stage-progress',status:'ready',meta:{stage:'motion',video_workflow:{key:'genjutsu'}},production:{status:'running',progress:62,genjutsu:{providerStatus:'RUNNING'}}};
+await c.window.CloudentGenjutsu.refresh();
+const stageCard=()=>nodes.get('[data-gen-jobs]').innerHTML.split('data-gen-job="stage-progress"')[1]?.split('</article>')[0]||'';
+assert.match(stageCard(),/Progresso por etapas/);
+assert.match(stageCard(),/aria-valuenow="62"/);
+assert.match(stageCard(),/width:62%/);
+assert.match(stageCard(),/Aguardando eventos de nós/);
+recoveryJob.production.progress=85;
+await c.window.CloudentGenjutsu.refresh();
+assert.match(stageCard(),/aria-valuenow="85"/);
+recoveryJob.production.runninghub_task_id='task';
+recoveryJob.production.genjutsu.telemetry={taskId:'task',observedAt:new Date().toISOString(),current:{id:464,value:2,max:10}};
+await c.window.CloudentGenjutsu.refresh();
+assert.match(stageCard(),/aria-valuenow="85"/);
+assert.match(stageCard(),/20%/);
+for(const invalid of [null,undefined,'',false,-1,101,'bogus']){
+ recoveryJob.production.progress=invalid;await c.window.CloudentGenjutsu.refresh();
+ assert(!stageCard().includes('genjutsu-pipeline-progress'));
+}
+recoveryJob.production.progress=62;recoveryJob.production.status='failed';
+await c.window.CloudentGenjutsu.refresh();
+assert(!stageCard().includes('genjutsu-pipeline-progress'));
+console.log('PASS pipeline milestone progress without node events, live polling, separate real node progress, invalid/terminal suppression');
