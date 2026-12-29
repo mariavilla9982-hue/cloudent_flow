@@ -1,6 +1,6 @@
 import { supabaseConfig } from "../lib/supabase-config.js";
 import { appOrigin } from "../lib/app-origins.js";
-import { hasNeonSessionCookie, neonSession } from "../lib/neon-auth.js";
+import { hasSession as hasNeonSessionCookie, session as neonSession } from "../lib/sb-session.js";
 const paths=new Set(["/x-studio","/calendar","/production","/face-swap","/settings","/dashboard","/instagram","/extraction","/metrics"]);
 export default async function handler(req,res){
   const ORIGIN=appOrigin(req);
@@ -12,7 +12,7 @@ export default async function handler(req,res){
     let role=null;
     if(hasNeonSessionCookie(req)){
       const verified=await neonSession(req);
-      if(verified.ok){role=verified.access.role;res.setHeader("Set-Cookie",verified.cookies);}
+      if(verified.ok){role=verified.access.role;if(verified.cookies.length)res.setHeader("Set-Cookie",verified.cookies);}
     }else if(token){
       const cfg=supabaseConfig();
       const check=await fetch(cfg.url+"/functions/v1/cloudent-x-local-auth?action=session",{method:"POST",headers:{apikey:cfg.key,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});

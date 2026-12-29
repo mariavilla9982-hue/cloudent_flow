@@ -4521,13 +4521,13 @@ async function loadCloudConfig(){
     });
   }
   const config=window.CloudentConfig||{};
-  NEON_BACKEND=config.backend==="neon";
+  NEON_BACKEND=config.currentApi===true;
   NEON_CORE_URL=String(config.coreApiUrl||"/api/cloudent-core");
   SUPABASE_URL=String(config.supabaseUrl||"").replace(/\/$/,"");
   SUPABASE_KEY=String(config.publishableKey||"");
   if(NEON_BACKEND){
-    if(!config.neonAuthUrl||config.databaseConfigured!==true)
-      throw new Error("O acesso Neon ainda não está completo no servidor.");
+    if(!config.authUrl||config.databaseConfigured!==true)
+      throw new Error("O acesso Supabase ainda não está completo no servidor.");
     EDGE_URL="";
     return;
   }
@@ -4735,7 +4735,7 @@ async function initCloud(verifiedLogin=null){
   if(!cloudSession){location.replace("/api/auth-recovery?action=form");return;}
   try{
     const claims=JSON.parse(atob(String(cloudSession.access_token||"").split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
-    const neonAuthUrl=String(typeof window!=="undefined"?window.CloudentConfig?.neonAuthUrl||"":"");
+    const neonAuthUrl=String(typeof window!=="undefined"?window.CloudentConfig?.authUrl||"":"");
     const neonIssuerOrigin=neonAuthUrl?new URL(neonAuthUrl).origin:"";
     let claimIssuerOrigin="";
     try{claimIssuerOrigin=new URL(String(claims.iss||"")).origin}catch{}
@@ -4743,7 +4743,7 @@ async function initCloud(verifiedLogin=null){
       ?!!neonIssuerOrigin&&claimIssuerOrigin===neonIssuerOrigin
       :claims.iss===SUPABASE_URL+"/auth/v1";
     if(!validIssuer)throw new Error("wrong_project");
-  }catch{persistCloudSession(null);return;}
+  }catch{persistCloudSession(null);location.replace("/api/auth-recovery?action=form");return;}
 
   if(cloudSession?.expires_at && cloudSession.expires_at*1000<Date.now()+60000){
     location.replace("/api/auth-recovery?action=form");return;
@@ -4797,15 +4797,15 @@ async function initCloud(verifiedLogin=null){
 
   if(NEON_BACKEND){
     const neonInitialPage=currentPage;
-    // The calendar is backed by schedules in Neon and must not wait for
+    // The calendar is backed by schedules in Supabase and must not wait for
     // connected-account discovery. Account metadata is loaded only when needed.
     await Promise.allSettled([
-      withTimeout(syncFromBackend(),9000,"Agenda Neon")
+      withTimeout(syncFromBackend(),9000,"Agenda Supabase")
     ]);
     nav();
     showPage(neonInitialPage);
     // Hydrate account labels/status in the background; failure must never
-    // block or erase the schedule list already loaded from Neon.
+    // block or erase the schedule list already loaded from Supabase.
     void loadPlatformAccounts().then(async loaded=>{
       if(!loaded||!cloudSession)return;
       try{
@@ -4921,7 +4921,7 @@ async function edgeFetch(fullUrl,options={},retry=true){
       "cloudent-points":"runninghub-points"
     };
     const resource=resources[route];
-    if(!resource)throw new Error("Este serviço ainda não foi migrado para o Neon: "+String(route||"rota desconhecida"));
+    if(!resource)throw new Error("Este serviço ainda não foi migrado para o Supabase: "+String(route||"rota desconhecida"));
     const params=new URLSearchParams(parsed.search);
     params.set("resource",resource);
     return cloudFetch("?"+params.toString(),options,retry);
@@ -5418,7 +5418,7 @@ async function connectInstagram(platformAccountId=null,motherId=null,returnPage=
       instagram_oauth_not_configured:"Cadastre o App ID e o App Secret da Meta em Configurações → Chaves de API.",
       instagram_direct_credentials_missing:"Cadastre o Instagram App ID e Instagram App Secret em Configurações → Chaves de API.",
       meta_unified_login_config_missing:"Cadastre também o Config ID do Login Unificado em Configurações → Chaves de API.",
-      instagram_oauth_credentials_missing:"O App ID ou App Secret não foi encontrado no cofre Neon.",
+      instagram_oauth_credentials_missing:"O App ID ou App Secret não foi encontrado no cofre Supabase.",
       instagram_account_not_allowed:"A conta selecionada não é válida.",
       instagram_username_invalid:"Confira o @ informado.",
       instagram_scale_not_supported:"Conecte a conta diretamente pela Central de Contas.",
@@ -5451,7 +5451,7 @@ async function handleInstagramOAuthReturn(){
         invalid_state:"O login expirou. Abra a conexão novamente.",
         missing_code:"O Instagram não devolveu a autorização.",
         oauth_not_configured:"O aplicativo do Instagram ainda precisa ser configurado.",
-        instagram_oauth_not_configured:"O Meta App ID e App Secret ainda não foram encontrados no Neon.",
+        instagram_oauth_not_configured:"O Meta App ID e App Secret ainda não foram encontrados no Supabase.",
         instagram_oauth_invalid_state:"A autorização expirou. Inicie a conexão novamente.",
         meta_unified_login_config_missing:"Cadastre o Config ID do Login Unificado na tela de Chaves de API.",
         meta_instagram_assets_unavailable:"A Meta não devolveu os ativos do Instagram. Confira as permissões da configuração.",
@@ -5504,7 +5504,7 @@ async function testBackend(){
   try{await cloudFetch();backendOnline=true}catch(e){backendOnline=false}
 }
 async function signUpCloud(){
-  toast("O cadastro legado foi desativado. Novos acessos precisam ser provisionados pelo administrador no Neon.","info");
+  toast("O cadastro legado foi desativado. Novos acessos precisam ser provisionados pelo administrador no Supabase.","info");
 }
 async function authRecoveryRequest(action,body={},token=""){
   const controller=new AbortController();
@@ -5976,7 +5976,7 @@ function renderWorkerMiniSummary(){
     const status=neonActivityStatus?.uid===cloudSession?.user?.id?neonActivityStatus:null;
     const publication=status?.data?.publication,metrics=status?.data?.metrics;
     if(!publication||!metrics){
-      const label=status?.error?"Status indisponível":"Consultando Neon…";
+      const label=status?.error?"Status indisponível":"Consultando Supabase…";
       return card("Publicação",label,"pending")+card("Métricas",label,"pending");
     }
     const receipt=publication.last_published_at?" · Último Reel "+relativeTime(publication.last_published_at):"";
@@ -8112,7 +8112,7 @@ async function addVideoToSlot(file,date,slot,time=null,caption="",smartMode="aut
   const [h,m]=t.split(":").map(Number),at=new Date(date+"T00:00:00");at.setHours(h,m,0,0);
   const res=await uploadScheduledVideoDirect(file,{scheduledAt:at.toISOString(),caption,smartMode,smartStrategy:strategy,platform:"instagram",platformAccountId:accountId});
   const schedule=res.schedule,video=res.video;
-  // Neon uploads go straight to Backblaze. The legacy cleaner is a Supabase endpoint and is not part of this scheduling path; do not turn a successful upload into a visible scheduling failure.
+  // Supabase uploads go straight to Backblaze. The legacy cleaner is a Supabase endpoint and is not part of this scheduling path; do not turn a successful upload into a visible scheduling failure.
   const clean=NEON_BACKEND?{status:"skipped",reason:"media_cleaner_not_migrated",target_path:video.storage_path,thumbnail_path:video.thumbnail_storage_path}:await runMediaCleaner("video",video.id,{quiet:true});
   const effectivePath=clean?.status==="ready"&&clean?.target_path?clean.target_path:(video.storage_path||"");
   if(calendarEnsureAccount()!==accountId){await syncFromBackend();return true;}
@@ -12420,7 +12420,8 @@ let neonBackblazeValidation=null;
 let neonIntegrationValidationBusy=false;
 function neonCredentialStatusLine(key){
   const item=neonCredentialStatuses[key]||{};
-  if(item.configured&&item.valid)return '<span class="status-pill ok">Salva no Neon</span>';
+  if(item.rejected)return '<span class="status-pill warn">Atualize a chave</span>';
+  if(item.configured&&item.valid)return '<span class="status-pill ok">Salva no Supabase</span>';
   if(item.configured)return '<span class="status-pill warn">Falha de leitura</span>';
   return '<span class="status-pill warn">Não cadastrada</span>';
 }
@@ -12443,13 +12444,13 @@ function neonCredentialsMarkup(){
     '<div class="ui3-info-row"><span>'+esc(a.account||"Instagram")+'</span><b class="'+(a.valid?"ok":"warn")+'">'+
     (a.valid?"Conectada e validada · "+esc(a.quota_usage)+"/"+esc(a.quota_total)+" publicações":esc(a.error||"Não validada")+(a.stage?" · "+esc(a.stage):""))+'</b></div>').join("");
   return `<div class="card ui3-panel">
-    <div class="ui3-panel-head"><div><span>Banco reserva · Neon</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Neon conectado":"Verificando Neon…"}</span></div>
-    <p class="muted">Para conectar uma nova conta diretamente no Instagram, cadastre o Instagram App ID e Instagram App Secret. As chaves do Facebook ficam disponíveis para contas vinculadas anteriormente. Os tokens são criptografados no Neon.</p>
+    <div class="ui3-panel-head"><div><span>Supabase</span><h3>Chaves de API</h3></div><span class="status-pill ${neonCredentialBackend.connected?"ok":"warn"}">${neonCredentialBackend.connected?"Supabase conectado":"Verificando Supabase…"}</span></div>
+    <p class="muted">Para conectar uma nova conta diretamente no Instagram, cadastre o Instagram App ID e Instagram App Secret. As chaves do Facebook ficam disponíveis para contas vinculadas anteriormente. Os tokens são criptografados no Supabase.</p>
     <div class="ui3-settings-grid">${fields.map(([key,title,sub,placeholder])=>`
       <section class="card ui3-panel">
         <div class="ui3-panel-head"><div><span>${esc(sub)}</span><h3>${esc(title)}</h3></div>${neonCredentialStatusLine(key)}</div>
         <div class="field"><label for="${key}_input">${esc(title)}</label><input id="${key}_input" type="password" autocomplete="new-password" spellcheck="false" placeholder="${esc(placeholder)}"></div>
-        <div class="toolbar"><button class="btn primary" onclick="saveNeonCredential('${key}',this)">Salvar no Neon</button></div>
+        <div class="toolbar"><button class="btn primary" onclick="saveNeonCredential('${key}',this)">Salvar no Supabase</button></div>
         <small class="muted">${neonCredentialStatuses[key]?.updated_at?"Última atualização: "+esc(new Date(neonCredentialStatuses[key].updated_at).toLocaleString("pt-BR")):"Nenhuma chave salva ainda."}</small>
       </section>`).join("")}</div>
     <section class="card ui3-panel" style="margin-top:14px">
@@ -12469,7 +12470,7 @@ function neonCredentialsMarkup(){
       <div class="ui3-info-row"><span>URI de redirecionamento Instagram</span><code id="instagramOAuthRedirectUri">${esc(location.origin+"/instagram-oauth-callback")}</code><button class="btn btn-sm" onclick="copyInstagramOAuthRedirectUri()">Copiar URI</button></div>
       <p class="note">A URI acima deve estar autorizada em Meta Developers → API do Instagram → Configurações do login da empresa. A autorização não publica nenhum Reel.</p>
     </section>
-    <div class="toolbar" style="margin-top:14px"><button class="btn" onclick="loadNeonCredentialStatus(true,this)">↻ Atualizar status das chaves</button><span class="muted">${neonCredentialLoading?"Validando…":neonCredentialBackend.connected?"Cofre Neon acessível.":"Aguardando validação do banco."}</span></div>
+    <div class="toolbar" style="margin-top:14px"><button class="btn" onclick="loadNeonCredentialStatus(true,this)">↻ Atualizar status das chaves</button><span class="muted">${neonCredentialLoading?"Validando…":neonCredentialBackend.connected?"Cofre Supabase acessível.":"Aguardando validação do banco."}</span></div>
   </div>`;
 }
 async function loadNeonCredentialStatus(refresh=false,button=null){
@@ -12479,12 +12480,12 @@ async function loadNeonCredentialStatus(refresh=false,button=null){
   try{
     const response=await fetch("/api/auth-recovery?action=credentials",{method:"GET",credentials:"same-origin",cache:"no-store"});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok||!data.ok)throw new Error(data.error||"Não foi possível validar o banco reserva.");
+    if(!response.ok||!data.ok)throw new Error(data.error||"Não foi possível validar o Supabase.");
     neonCredentialBackend={connected:!!data.connected};
     neonCredentialStatuses=data.credentials||{};
   }catch(error){
     neonCredentialBackend={connected:false,error:error.message};
-    if(refresh)toast("Neon: "+error.message,"err");
+    if(refresh)toast("Supabase: "+error.message,"err");
   }finally{
     neonCredentialLoading=false;
     if(button)actionButtonBusy(button,false);
@@ -12502,7 +12503,7 @@ async function saveNeonCredential(key,button){
     if(!response.ok||!data.ok)throw new Error(data.error||"Falha ao salvar a credencial.");
     if(input)input.value="";
     await loadNeonCredentialStatus();
-    toast("Chave salva e criptografada no Neon.","ok");
+    toast("Chave salva e criptografada no Supabase.","ok");
   }catch(error){toast(error.message,"err");}
   finally{actionButtonBusy(button,false);}
 }
@@ -12542,7 +12543,7 @@ async function validateNeonBackblaze(button=null){
     neonBackblazeValidation=result;
     storageBackend={...storageBackend,...result};
     if(result.verified)toast("Backblaze B2 testado com sucesso.","ok");
-    else toast("Backblaze: as chaves estão no Neon, mas o bucket não autorizou a consulta.","warn");
+    else toast("Backblaze: as chaves estão no Supabase, mas o bucket não autorizou a consulta.","warn");
   }catch(error){
     neonBackblazeValidation={verified:false,error:error.message};
     toast("Backblaze: "+error.message,"err");
@@ -13291,7 +13292,7 @@ init();
 </script>
 <script src="/runninghub-points.js?v=2"></script>
 <script data-cloudent-runtime="dashboard-multi-account" src="/dashboard-multi-account-patch.js?v=12"></script>
-<script src="/genjutsu-ui.js?v=40"></script>
+<script src="/genjutsu-ui.js?v=42"></script>
 <script src="/genjutsu-v3-ui.js?v=11"></script>
 <script id="cloudentMotionControlScript" src="/motion-control-production.js?v=26"></script>
 <script src="/production-studio.js?v=9"></script>

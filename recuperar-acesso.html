@@ -35,14 +35,7 @@ a{color:#ddd}
     <label>E-mail
       <input id="email" type="email" autocomplete="email" required>
     </label>
-    <button type="submit">Enviar código de verificação</button>
-  </form>
-
-  <form id="verificationForm" hidden>
-    <label>Código enviado ao seu e-mail
-      <input id="verificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{6,8}" required>
-    </label>
-    <button type="submit">Confirmar e-mail</button>
+    <button type="submit">Enviar e-mail de recuperação</button>
   </form>
 
   <form id="passwordForm" hidden>
@@ -65,13 +58,13 @@ a{color:#ddd}
 <script>
 const message=document.getElementById("message");
 const recovery=document.getElementById("recovery");
-const verificationForm=document.getElementById("verificationForm");
+
 const passwordForm=document.getElementById("passwordForm");
 const emailInput=document.getElementById("email");
 const intro=document.getElementById("intro");
 const params=new URLSearchParams(location.search);
 let email="";
-let neonToken=params.get("token")||"";
+let neonToken=new URLSearchParams(location.hash.slice(1)).get("access_token")||"";
 history.replaceState(null,"",location.pathname);
 
 async function request(action,body){
@@ -103,29 +96,10 @@ recovery.addEventListener("submit",async event=>{
   email=emailInput.value.trim().toLowerCase();
   button.disabled=true;
   try{
-    await request("otp-send-verification",{email});
-    emailInput.readOnly=true;
-    recovery.hidden=true;
-    verificationForm.hidden=false;
-    message.textContent="Enviamos um código para confirmar que este e-mail é seu. Confira a caixa de entrada e o spam.";
-    document.getElementById("verificationCode").focus();
-  }catch(error){message.textContent=error.message}
-  finally{button.disabled=false}
-});
-
-verificationForm.addEventListener("submit",async event=>{
-  event.preventDefault();
-  const button=verificationForm.querySelector("button");
-  const otp=document.getElementById("verificationCode").value.trim();
-  button.disabled=true;
-  try{
-    await request("otp-verify-email",{email,otp});
     await request("otp-send-password-reset",{email});
-    verificationForm.hidden=true;
+    recovery.hidden=true;
     passwordForm.hidden=false;
-    intro.textContent="E-mail confirmado. Agora escolha sua nova senha.";
-    message.textContent="Atenção: este é um SEGUNDO código, diferente do primeiro. Use o código do e-mail mais recente; o código usado para confirmar o e-mail não serve para criar a senha.";
-    document.getElementById("resetCode").focus();
+    message.textContent="Abra o link de recuperação enviado por e-mail ou digite o código recebido aqui.";
   }catch(error){message.textContent=error.message}
   finally{button.disabled=false}
 });
@@ -169,7 +143,7 @@ passwordForm.addEventListener("submit",async event=>{
 
 if(neonToken){
   recovery.hidden=true;
-  verificationForm.hidden=true;
+  
   passwordForm.hidden=false;
   document.getElementById("resetCode").closest("label").hidden=true;
   document.getElementById("resetCode").required=false;

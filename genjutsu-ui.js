@@ -428,7 +428,7 @@
         const status=await cloudFetch('?resource=genjutsu-readiness',{signal:AbortSignal.timeout(20000)});
         if(uid!==cloudSession?.user?.id||rev!==revision)return;
         const limit=root()?.querySelector('[data-gen-prompt-limit]');if(limit)limit.value=String(status.queue?.promptConcurrency||1);readiness=status.active?status.readiness:null;lastCheck=Date.now();
-        const label=root()?.querySelector('[data-gen-config]');if(label)label.textContent=readiness?.ready?(status.queue?.promptConcurrency===1?'LLM conectada · fila serial · 1 vídeo por vez':'LLM conectada · Ultra 84 GB · até 2 vídeos · prompts independentes'):readiness?.runninghub?.available?'RunningHub disponível · use um prompt manual enquanto o Gemini estiver indisponível.':'Configuração pendente no servidor. Nenhum envio será iniciado.';drawEntries();
+        const label=root()?.querySelector('[data-gen-config]');if(label)label.textContent=readiness?.ready?(status.queue?.promptConcurrency===1?'LLM conectada · fila serial · 1 vídeo por vez':'LLM conectada · Ultra 84 GB · até 2 vídeos · prompts independentes'):readiness?.runninghub?.available?'RunningHub disponível · use um prompt manual enquanto o Gemini estiver indisponível.':'Confira a chave e o acesso ao workflow em Configurações → Chaves de API → RunningHub.';drawEntries();
       }
     }catch(error){
       if(uid===cloudSession?.user?.id&&rev===revision){
