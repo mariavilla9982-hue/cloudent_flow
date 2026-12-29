@@ -1,6 +1,18 @@
 (()=>{
   if(window.CloudentGenjutsu)return;
   const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const queueStyle=document.createElement('style');
+  queueStyle.textContent=`
+    body .gv3-job.genjutsu-card .gv3-job-title{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%;min-width:0}
+    body .gv3-job.genjutsu-card .gv3-job-identity{min-width:0;flex:1}
+    body .gv3-job.genjutsu-card .gv3-primary-actions:has(.vyssea-output){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,212px),1fr))!important;gap:8px!important}
+    .vyssea-output{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center;padding:6px;border:1px solid #ffffff1a;background:#ffffff04;border-radius:12px}
+    .vyssea-output b{font-size:12px;padding:0 5px;white-space:nowrap}
+    body .genjutsu-card .vyssea-output button.btn{min-width:0!important;padding:6px!important;height:34px!important;min-height:34px!important;font-size:12px!important}
+    body .genjutsu-card .gv3-primary-actions:has(.vyssea-output)>button[data-calendar]{grid-column:1/-1;width:100%!important}
+    body .genjutsu-card.is-complete .production-status.ready{color:#82dec1!important}
+  `;
+  document.head.appendChild(queueStyle);
   let queueFilter='all';
   let draft={},owner='',entries=[],jobs=[],busy=false,loading=false,timer=null,characters=[],fixedModels=[],readiness=null,lastCheck=0,revision=0;
   const previewCache=new Map(),verifiedMenus=new WeakSet(),pendingActions=new Set(),pendingRetries=new Set();
@@ -239,17 +251,20 @@
       const hidden=queueFilter==='ready'?!hasResult:queueFilter==='running'?(finished||failed):false;
       const generated=child?.completed_at||job.completed_at||job.created_at;
       const filename=job.meta?.source_file_name||job.original_file_name||'Vídeo '+n;
+      const compact=hasResult&&state==='ready'&&!uncertain;
+      const stem=filename.replace(/\.[a-z0-9]{2,5}$/i,'').replace(/[_]+/g,' ').trim();
+      const title=stem&&stem.length<=25&&!/^saveclip|[a-z0-9]{16}/i.test(stem)?stem:'Vídeo #'+String(job.id).slice(0,5).toUpperCase();
       return '<article class="gv3-job genjutsu-card '+(finished?'is-complete':'')+'" '+(hidden?'hidden':'')+' data-studio-state="'+(activity?'active':state==='cancelled'?'failed':state)+'" data-gen-state="'+e(d?.key||state)+'" data-gen-job="'+id+'">'+
-        '<header class="gv3-job-header"><div class="gv3-job-identity"><strong class="gv3-job-title" title="'+e(filename)+'">'+e(filename)+'</strong><span class="gv3-mode-tag studio-identity studio-model-tag" data-character="'+e(job.meta?.character_id||'')+'">'+e(model)+'</span>'+(prioritized?'<small class="gv3-mode-tag">Prioridade</small>':'')+(child?.scheduled?'<small class="gv3-mode-tag">Agendado</small>':'')+'</div>'+(generated?'<time class="gv3-job-time">'+e(new Date(generated).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}))+'</time>':'')+
+        '<header class="gv3-job-header"><div class="gv3-job-identity"><strong class="gv3-job-title" title="'+e(filename)+'"> '+e(title)+'</strong>'+(job.meta?.character_name?'<span class="gv3-mode-tag studio-identity studio-model-tag" data-character="'+e(job.meta?.character_id||'')+'">'+e(model)+'</span>':'')+(prioritized?'<small class="gv3-mode-tag">Prioridade</small>':'')+(child?.scheduled?'<small class="gv3-mode-tag">Agendado</small>':'')+'</div>'+(generated?'<time class="gv3-job-time">'+e(new Date(generated).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}))+'</time>':'')+
         '<details class="genjutsu-more"><summary aria-label="Mais ações de '+e(filename)+'" title="Mais ações">⋯</summary><div class="genjutsu-menu">'+actions+'<button type="button" class="btn danger" data-delete="'+id+'">Excluir</button></div></details></header>'+
         '<div class="gv3-showcase"><div class="gv3-feature"><button type="button" class="production-media-cell" '+(hasResult?'data-preview':'data-original')+'="'+id+'" aria-label="'+(hasResult?'Ver resultado':'Ver vídeo original')+' · Vídeo '+n+'" title="'+e(job.meta?.source_file_name||job.original_file_name)+'"><span class="production-media-preview-shell" '+(hasFrame||hasResult?'data-job-media="'+id+'"':'data-thumb-unavailable')+'><span class="genjutsu-preview-placeholder">'+(hasFrame||hasResult?'▶':'Sem prévia')+'</span></span></button></div>'+
         '<div class="gv3-showcase-controls"><div class="production-job-state">'+
         '<span class="production-status '+state+'" role="status">'+(activity?'<i class="genjutsu-activity" aria-hidden="true"></i>':'')+e(label)+'</span>'+
-        workflowMarkup(step,finished&&!cancelled,activity&&!validProgress,failed||cancelled||uncertain)+pipelineProgressMarkup(job,live&&!uncertain)+bar+detail+telemetryMarkup(job)+retryMarkup(job)+
+        (compact?'':workflowMarkup(step,finished&&!cancelled,activity&&!validProgress,failed||cancelled||uncertain)+pipelineProgressMarkup(job,live&&!uncertain)+bar+detail+telemetryMarkup(job))+retryMarkup(job)+
         '<div class="genjutsu-times">'+elapsedMarkup(job,finished||failed)+'</div>'+
         (error?'<em role="alert" title="'+e(error)+'">'+e(error)+'</em>':'')+'</div>'+
         '<div class="production-job-actions gv3-primary-actions"'+(hasResult||retry||variants.length?'':' hidden')+'>'+
-        (variants.length?variants.map(fps=>'<button type="button" class="btn primary" data-preview="'+id+'" data-fps="'+fps+'">Ver '+fps+' fps</button><button type="button" class="btn" data-download="'+id+'" data-fps="'+fps+'">Baixar '+fps+' fps</button>').join(''):hasResult?'<button type="button" class="btn primary" data-preview="'+id+'">Ver vídeo</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
+        (variants.length?variants.map(fps=>'<div class="vyssea-output"><b>'+fps+' fps</b><button type="button" class="btn primary" data-preview="'+id+'" data-fps="'+fps+'" aria-label="Ver '+fps+' fps">Ver</button><button type="button" class="btn" data-download="'+id+'" data-fps="'+fps+'" aria-label="Baixar '+fps+' fps">Baixar</button></div>').join(''):hasResult?'<button type="button" class="btn primary" data-preview="'+id+'">Ver vídeo</button><button type="button" class="btn" data-download="'+id+'">Baixar</button>':'')+
         (hasResult?'<button type="button" class="btn" data-calendar="'+id+'"'+(child.status==='ready'?'':' disabled aria-describedby="gen-calendar-wait-'+id+'"')+'>'+(variants.length?'Agendar 30 fps':'Agendar')+'</button>'+(child.status==='ready'?'':'<small id="gen-calendar-wait-'+id+'" role="status">O agendamento será liberado quando a finalização da task terminar.</small>'):'')+
         (retry?'<button type="button" class="btn" data-retry="'+id+'"'+(retrying?' disabled aria-busy="true"':'')+'>'+(retrying?'Retomando…':'Tentar novamente')+'</button>':'')+
         '</div></div></div></article>';
