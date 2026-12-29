@@ -12,6 +12,16 @@
     body .genjutsu-card .gv3-primary-actions:has(.vyssea-output)>button[data-calendar]{grid-column:1/-1;width:100%!important}
     body .genjutsu-card.is-complete .production-status.ready{color:#82dec1!important}
   `;
+  queueStyle.textContent+=`
+    html:has(#vysseaViewer[open]){overflow:hidden!important}
+    #modalHost dialog#vysseaViewer[open]{position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;display:grid!important;place-items:center!important;width:100vw!important;height:100dvh!important;max-height:none!important;max-width:none!important;background:transparent!important;border:0!important;padding:0!important;overflow:hidden!important;color:#fafafa!important}
+    #vysseaViewer::backdrop{background:rgba(0,0,0,.88)}
+    #vysseaViewer .viewer-panel{box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr);width:min(640px,95vw);height:min(92dvh,960px);background:#08090a;color:#fff;border:1px solid #343638;border-radius:16px;overflow:hidden}
+    #vysseaViewer .viewer-bar{background:#17191b;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px;color:white;font-size:14px}
+    #vysseaViewer [data-gen-canvas]{display:grid!important;place-items:center;overflow:auto;min-height:0;min-width:0;grid-template:100% / 100%}
+    #modalHost #vysseaViewer [data-gen-canvas] :is(video,img){display:block!important;position:static!important;width:100%!important;height:100%!important;max-height:100%!important;max-width:100%!important;object-fit:contain!important;transform:none!important}
+    #vysseaViewer pre{align-self:start;white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;max-width:100%;box-sizing:border-box}
+  `;
   document.head.appendChild(queueStyle);
   let queueFilter='all';
   let draft={},owner='',entries=[],jobs=[],busy=false,loading=false,timer=null,characters=[],fixedModels=[],readiness=null,lastCheck=0,revision=0;
@@ -373,10 +383,12 @@
     const uid=owner,rev=revision,seq=++mediaRevision,host=document.getElementById('modalHost');if(!host)return;
     closeModal();
     const title={result:'Resultado VYSSEA'+(fps?' · '+fps+' fps':''),original:'Vídeo original',frame:'Frame / personagem',prompt:'Prompt gerado · somente leitura'}[kind];
-    host.innerHTML='<div class="modal production-preview-modal" data-gen-modal role="dialog" aria-modal="true" aria-label="'+title+'"><div class="modal-box production-preview-box"><div class="modal-head"><b>'+title+'</b><button type="button" class="btn" data-gen-close>Fechar</button></div><div data-gen-canvas role="status" aria-live="polite">Carregando prévia…</div></div></div>';
+    host.innerHTML='<dialog id="vysseaViewer" class="modal" data-gen-modal role="dialog" aria-modal="true" aria-label="'+title+'"><div class="viewer-panel"><div class="viewer-bar"><b>'+title+'</b><button type="button" class="btn" data-gen-close>Fechar</button></div><div data-gen-canvas role="status" aria-live="polite">Carregando prévia…</div></div></dialog>';
     const modal=host.querySelector('[data-gen-modal]'),canvas=modal.querySelector('[data-gen-canvas]'),button=modal.querySelector('[data-gen-close]');
     modal.mediaController=new AbortController();
     const dismiss=()=>{if(modal.isConnected)closeModal();};
+    modal.oncancel=event=>{event.preventDefault();dismiss();};
+    modal.showModal();
     modal.onclick=event=>{if(event.target===modal||event.target.closest('[data-gen-close]'))dismiss();};
     modal.onkeydown=event=>{
       if(event.key==='Escape'){event.preventDefault();dismiss();}
@@ -391,7 +403,7 @@
       const result=kind==='prompt'?await cloudFetch('?resource=image-pipeline-prompt&id='+encodeURIComponent(id)):await previewURL(id,kind,fps);
       if(uid!==cloudSession?.user?.id||rev!==revision||seq!==mediaRevision||!modal.isConnected||modal.mediaController.signal.aborted||!active())return;
       if(kind==='prompt'){
-        if(result.source==='manual')modal.querySelector('.modal-head b')?.replaceChildren('Prompt manual · somente leitura');
+        if(result.source==='manual')modal.querySelector('.viewer-bar b')?.replaceChildren('Prompt manual · somente leitura');
         const text=document.createElement('pre');text.className='genjutsu-prompt-text';text.textContent=result.prompt;canvas.removeAttribute('role');canvas.replaceChildren(text);return;
       }
       const media=document.createElement(kind==='frame'?'img':'video');
